@@ -21,7 +21,7 @@ def available_models() -> list[dict[str, str]]:
 
 
 class Listener:
-    def __init__(self, model: str = "crnn", phrase: str = "オーケー、グーグル", sure: float = 0.50, maybe: float = 0.30):
+    def __init__(self, model: str = "crnn", phrase: str = "オーケー、プカ", sure: float = 0.50, maybe: float = 0.30):
         self.lock = threading.Lock()
         self.model = model
         self.sure = float(sure)

@@ -6,133 +6,247 @@
 <title>tiny-ja-wakeword マイクデモ</title>
 <style>
 :root {
-  --bg: #F2F5F7; --surface: #FFFFFF; --ink: #13212C; --muted: #56687A; --line: #D3DCE4;
-  --sure: #D9481F; --sure-soft: #FBE9E2; --maybe: #B7791F; --maybe-soft: #FBF1DC;
-  --score: #0086A3; --wait-soft: #DDF0F3;
+  --bg: #05070a; --panel: #0d1219; --line: #2c3642; --ink: #f5f5f7; --muted: #7f8c9a; --soft: #b8c4d0;
+  --sure: #ff8a3d; --maybe: #d9a441; --eye: #ffb066; --score: #8fd0e2; --glass: #aac8e6;
   --mono: "Cascadia Mono", "Consolas", "Menlo", monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0E1820; --surface: #16232E; --ink: #E6EDF2; --muted: #9BAAB8; --line: #2A3A47;
-    --sure: #FF8757; --sure-soft: #3A2218; --maybe: #E3B341; --maybe-soft: #352B12;
-    --score: #4CC3D3; --wait-soft: #12333A; color-scheme: dark;
-  }
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.7 "Yu Gothic UI", "Hiragino Sans", "Meiryo", sans-serif; }
-main { max-width: 60rem; margin: 0 auto; padding: 1.5rem max(16px, 3vw) 3rem; display: grid; gap: 1.2rem; }
-h1 { font-size: 1.3rem; margin: 0; }
-h2 { font-size: .95rem; margin: 0; }
-.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1rem 1.1rem; display: grid; gap: .8rem; min-width: 0; }
-.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1.2rem; }
-.top { display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; align-items: center; justify-content: space-between; }
-button { font: inherit; padding: .42rem .9rem; border-radius: 5px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
-button.main { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 700; }
-button.preset { font-size: .82rem; padding: .28rem .65rem; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); overflow: hidden;
+  font: 14px/1.6 "Yu Gothic UI", "Hiragino Sans", "Meiryo", "Segoe UI", sans-serif;
+  display: grid; grid-template-rows: auto 1fr; }
+
+/* 上の帯 */
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; flex-wrap: wrap; }
+.brand { color: var(--muted); font-size: 13px; }
+.bar nav { display: flex; gap: 8px; flex-wrap: wrap; }
+button { font: inherit; font-size: 13px; padding: 4px 16px; border-radius: 99px; border: 1px solid var(--line);
+  background: transparent; color: var(--soft); cursor: pointer; }
+button[aria-expanded=true] { border-color: var(--soft); color: var(--ink); }
+button.main { background: var(--ink); color: #0c0e13; border-color: var(--ink); font-weight: 700; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--score); outline-offset: 2px; }
-input[type=text], select { font: inherit; padding: .45rem .6rem; border-radius: 5px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 0; width: 100%; }
-label { font-size: .85rem; color: var(--muted); display: grid; gap: .25rem; }
-.row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
-.row > input, .row > select { flex: 1; }
-.muted { color: var(--muted); font-size: .85rem; }
-.mono { font-family: var(--mono); }
 
-#banner { border-radius: 8px; padding: 1.4rem 1.2rem; text-align: center; border: 2px solid var(--line); background: var(--surface); display: grid; gap: .2rem; }
-#banner .big { font-size: 1.7rem; font-weight: 700; line-height: 1.4; }
-#banner .small { color: var(--muted); font-size: .9rem; min-height: 1.5em; }
-#banner[data-mode=waiting] { background: var(--wait-soft); border-color: var(--score); }
-#banner[data-mode=maybe] { background: var(--maybe-soft); border-color: var(--maybe); }
-#banner[data-mode=awake] { background: var(--sure-soft); border-color: var(--sure); }
+/* 舞台 */
+.stagewrap { position: relative; min-height: 0; }
+#stage { display: block; width: 100%; height: 100%; }
+#stage text { font-family: "Yu Gothic UI", "Hiragino Sans", "Segoe UI", sans-serif; }
+#stage .mono { font-family: var(--mono); }
+#stage .thin { font-family: "Segoe UI", "Yu Gothic UI", sans-serif; font-weight: 300; }
+#tank, #graph { transition: opacity .6s; }
+body[data-mode=stopped] #tank { opacity: .45; }
+body[data-mode=stopped] #graph { opacity: .5; }
+.eyes { opacity: 0; transition: opacity .25s; }
+#status { fill: var(--muted); }
+body[data-mode=maybe] #status { fill: var(--maybe); }
+body[data-mode=awake] #status { fill: var(--eye); }
+#pct { fill: #55616e; }
+body[data-mode=maybe] #pct, body[data-mode=awake] #pct { fill: var(--ink); }
 
-canvas { width: 100%; height: 190px; display: block; }
-#level { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
-#level i { display: block; height: 100%; width: 0; background: var(--score); }
-#heard { font-family: var(--mono); min-height: 1.7em; white-space: nowrap; overflow: hidden; display: flex; justify-content: flex-end; }
-.chips { display: flex; flex-wrap: wrap; gap: .3rem; }
-.chips span { font-family: var(--mono); padding: .1rem .5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
-.slider { display: grid; grid-template-columns: 4.5rem 1fr 3.2rem; gap: .6rem; align-items: center; font-size: .9rem; }
-.slider input { min-width: 0; width: 100%; }
+.bubble circle { fill: none; stroke: var(--glass); stroke-opacity: .45; }
+.bubble text { font-family: var(--mono); font-size: 9.5px; fill: #cfe0f0; text-anchor: middle; }
+.bubble.hit circle { stroke: var(--eye); stroke-opacity: .95; }
+.bubble.hit text { fill: var(--eye); }
+.bubble { transition: opacity .15s; }
+.bubble.pop { opacity: 0; }
+#phones circle { fill: none; stroke: var(--line); }
+#phones text { font-family: var(--mono); font-size: 10px; fill: var(--soft); text-anchor: middle; }
+#marks text { font-size: 12px; text-anchor: middle; }
+#heard { fill: #9fb0c0; }
+#heard .hit { fill: var(--eye); }
+
+/* 開く小窓 */
+.panel { position: absolute; top: 0; right: 20px; width: min(26rem, calc(100vw - 40px)); z-index: 2;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 10px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+.panel[hidden] { display: none; }
+.panel h2 { font-size: 13px; margin: 0; color: var(--soft); font-weight: 400; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row > input[type=text], .row > select { flex: 1; }
+input[type=text], select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--ink); min-width: 0; width: 100%; }
+.muted { color: var(--muted); font-size: 12.5px; }
+.slider { display: grid; grid-template-columns: 3.2rem 1fr 3rem; gap: 10px; align-items: center; }
+.slider input { min-width: 0; width: 100%; accent-color: var(--sure); }
 .slider output { font-family: var(--mono); text-align: right; }
-.dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .35rem; }
-#notice { color: var(--sure); min-height: 1.5em; font-size: .9rem; }
-table { border-collapse: collapse; width: 100%; font-size: .9rem; }
-th, td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
-th { color: var(--muted); font-weight: 400; font-size: .8rem; }
+.logwrap { max-height: 18rem; overflow: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #1f2833; white-space: nowrap; }
+th { color: var(--muted); font-weight: 400; font-size: 12px; }
 td.num, th.num { text-align: right; font-family: var(--mono); }
-.logwrap { max-height: 16rem; overflow: auto; }
+td.sure { color: var(--sure); } td.maybe { color: var(--maybe); }
+#notice { position: absolute; left: 20px; top: 0; color: var(--sure); font-size: 13px; z-index: 1; }
 </style>
 </head>
-<body>
-<main>
-<div class="top">
-  <h1>tiny-ja-wakeword マイクデモ</h1>
-  <div class="row">
-    <label class="row" style="display:flex"><input type="checkbox" id="agc"> マイクの音量を自動でそろえる</label>
-    <button class="main" id="toggle">聞きはじめる</button>
-  </div>
-</div>
+<body data-mode="stopped">
 
-<div id="banner" data-mode="stopped" role="status" aria-live="polite">
-  <div class="big" id="big">停止中</div>
-  <div class="small" id="small">「聞きはじめる」を押すと、マイクの音をローカルで検出します。</div>
-</div>
-<div id="notice" role="alert"></div>
+<header class="bar">
+  <span class="brand">tiny-ja-wakeword マイクデモ</span>
+  <nav>
+    <button type="button" data-panel="word" aria-expanded="false">ことば</button>
+    <button type="button" data-panel="level" aria-expanded="false">きびしさ</button>
+    <button type="button" data-panel="log" aria-expanded="false">記録</button>
+    <button type="button" data-panel="setup" aria-expanded="false">設定</button>
+    <button type="button" class="main" id="toggle">聞きはじめる</button>
+  </nav>
+</header>
 
-<div class="panel">
-  <div class="top"><h2>一致確率（直近 10 秒・0〜100%）</h2>
-    <span class="muted"><span class="dot" style="background:var(--sure)"></span>確定　<span class="dot" style="background:var(--maybe)"></span>かも　<span class="dot" style="background:var(--score)"></span>一致確率</span></div>
-  <canvas id="chart" aria-label="直近10秒の一致確率と、確定・かものしきい値"></canvas>
-  <div class="muted">マイクの音量</div>
-  <div id="level"><i></i></div>
-  <div class="muted">モデルに聞こえた音素（新しい音が右）</div>
-  <div id="heard" class="mono"><span id="heardtext"></span></div>
-</div>
+<div class="stagewrap">
+  <div id="notice" role="alert"></div>
 
-<div class="cols">
-  <div class="panel">
-    <h2>ウェイクワード</h2>
+  <section class="panel" id="panel-word" hidden>
+    <h2>ウェイクワード（ひらがな・カタカナ）</h2>
     <form id="enrol" class="row">
-      <input type="text" id="phrase" autocomplete="off" aria-label="ウェイクワード" placeholder="例: オーケー、グーグル / ヘイ、シリ">
-      <button type="submit">設定</button>
+      <input type="text" id="phrase" autocomplete="off" aria-label="ウェイクワード" placeholder="例: オーケー、プカ">
+      <button type="submit">決める</button>
     </form>
-    <div class="chips" id="phones"></div>
     <div class="muted" id="phraseinfo"></div>
-  </div>
-  <div class="panel">
-    <h2>判定しきい値（0〜100%）</h2>
-    <div class="row">
-      <button type="button" class="preset" data-sure="30" data-maybe="20">反応重視 (30%)</button>
-      <button type="button" class="preset" data-sure="50" data-maybe="30">標準 (50%)</button>
-      <button type="button" class="preset" data-sure="70" data-maybe="45">厳しめ (70%)</button>
-    </div>
-    <div class="slider"><span>確定</span><input type="range" id="sure" min="10" max="95" step="5"><output id="surev"></output></div>
-    <div class="slider"><span>かも</span><input type="range" id="maybe" min="5" max="95" step="5"><output id="maybev"></output></div>
-    <div class="muted">高いほど厳しく（誤通知が減り）、低いほど反応しやすくなります。まずは標準 50% がおすすめです。</div>
-  </div>
-  <div class="panel">
-    <h2>モデル（8 ビット ONNX）</h2>
-    <select id="model" aria-label="モデル"></select>
-    <div class="muted">どちらも約 625 KB の超小型モデルで、辞書なしでひらがな・カタカナの任意の言葉をすぐ検出できます。</div>
-  </div>
-</div>
+  </section>
 
-<div class="panel">
-  <h2>検出ログ</h2>
-  <div class="logwrap"><table>
-    <thead><tr><th>時刻</th><th>判定</th><th class="num">確率</th><th class="num">区間の長さ</th><th>メモ</th></tr></thead>
-    <tbody id="log"></tbody>
-  </table></div>
+  <section class="panel" id="panel-level" hidden>
+    <h2>きびしさ（水かさ）</h2>
+    <div class="row">
+      <button type="button" class="preset" data-sure="30" data-maybe="20">反応重視 30%</button>
+      <button type="button" class="preset" data-sure="50" data-maybe="30">標準 50%</button>
+      <button type="button" class="preset" data-sure="70" data-maybe="45">厳しめ 70%</button>
+    </div>
+    <div class="slider"><span>確定</span><input type="range" id="sure" min="20" max="95" step="5" aria-label="確定のしきい値"><output id="surev"></output></div>
+    <div class="slider"><span>かも</span><input type="range" id="maybe" min="5" max="95" step="5" aria-label="かものしきい値"><output id="maybev"></output></div>
+    <div class="muted">水が深いほど顔を出しにくくなり、誤って起きることが減ります。</div>
+  </section>
+
+  <section class="panel" id="panel-log" hidden>
+    <h2>検出の記録</h2>
+    <div class="logwrap"><table>
+      <thead><tr><th>時刻</th><th>判定</th><th class="num">確率</th><th class="num">長さ</th><th>メモ</th></tr></thead>
+      <tbody id="log"></tbody>
+    </table></div>
+  </section>
+
+  <section class="panel" id="panel-setup" hidden>
+    <h2>モデル（8ビット ONNX）</h2>
+    <select id="model" aria-label="モデル"></select>
+    <label class="row muted"><input type="checkbox" id="agc"> マイクの音量を自動でそろえる</label>
+    <h2>マイクの代わりに音声ファイルを流す</h2>
+    <input type="file" id="file" accept="audio/*" aria-label="音声ファイル">
+    <div class="muted">音はこのパソコンの中だけで処理し、保存しません。</div>
+  </section>
+
+  <!-- 目盛り：0% が y403、100% が y97（1% あたり 3.06）。グラフは x60〜650 が直近10秒、水槽の内側は x651.5〜848.5 -->
+  <svg id="stage" viewBox="0 0 960 540" preserveAspectRatio="xMidYMid meet" role="img" aria-label="水槽とPUKA、直近10秒の一致確率">
+    <defs>
+      <radialGradient id="domeFill" cx="40%" cy="20%" r="90%">
+        <stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#e9e8e3"/><stop offset="1" stop-color="#a4a9b0"/>
+      </radialGradient>
+      <linearGradient id="waterFill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#070b10"/><stop offset="1" stop-color="#000000"/>
+      </linearGradient>
+      <linearGradient id="glassFill" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#bed2e6" stop-opacity=".12"/><stop offset=".2" stop-color="#bed2e6" stop-opacity=".02"/>
+        <stop offset=".8" stop-color="#bed2e6" stop-opacity=".02"/><stop offset="1" stop-color="#bed2e6" stop-opacity=".1"/>
+      </linearGradient>
+      <radialGradient id="room" cx="50%" cy="38%" r="75%">
+        <stop offset="0" stop-color="#121a26"/><stop offset="1" stop-color="#05070a"/>
+      </radialGradient>
+      <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
+        <feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <filter id="soft" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="5"/></filter>
+      <clipPath id="inTicker"><rect x="150" y="428" width="470" height="26"/></clipPath>
+      <clipPath id="inTank"><rect x="651.5" y="91" width="197" height="312"/></clipPath>
+    </defs>
+
+    <rect width="960" height="540" fill="url(#room)"/>
+
+    <!-- 確率と状態 -->
+    <text id="pct" class="thin" x="58" y="72" font-size="60"></text>
+    <text id="status" x="62" y="92" font-size="14">停止中</text>
+
+    <!-- グラフ（左） -->
+    <g id="graph">
+      <line x1="60" y1="97" x2="650" y2="97" stroke="#1f2833"/>
+      <line x1="60" y1="403" x2="650" y2="403" stroke="#1f2833"/>
+      <rect id="gwater" x="60" y="250" width="590" height="153" fill="#070b10" opacity=".55"/>
+      <text x="60" y="422" font-size="11.5" fill="#7f8c9a">10秒前</text>
+      <text x="616" y="422" font-size="11.5" fill="#7f8c9a" text-anchor="end">いま</text>
+    </g>
+
+    <!-- 水槽（右） -->
+    <g id="tank">
+      <rect x="622" y="402" width="256" height="56" rx="10" fill="#171c24" stroke="#2a323e"/>
+      <rect x="622" y="402" width="256" height="7" rx="3.5" fill="#262e3a"/>
+      <rect x="650" y="90" width="200" height="314" fill="url(#glassFill)" stroke="#c8daec" stroke-opacity=".38" stroke-width="1.5"/>
+      <rect x="640" y="74" width="220" height="16" rx="6" fill="#d7e6f5" fill-opacity=".1" stroke="#d7e6f5" stroke-opacity=".5"/>
+      <rect x="660" y="98" width="5" height="298" rx="2.5" fill="#ffffff" fill-opacity=".07"/>
+      <rect id="water" x="651.5" y="250" width="197" height="153" fill="url(#waterFill)"/>
+    </g>
+
+    <!-- 確定とかもの線。グラフから水槽を通って右の目盛りまで1本 -->
+    <line id="lineSure" x1="60" y1="250" x2="872" y2="250" stroke="#ff8a3d" stroke-width="1.5"/>
+    <line id="lineMaybe" x1="60" y1="311" x2="872" y2="311" stroke="#d9a441" stroke-width="1.5" stroke-dasharray="6 5" stroke-opacity=".85"/>
+    <g font-size="13">
+      <text x="880" y="101" fill="#7f8c9a">100%</text>
+      <text id="lblSure" x="880" y="255" fill="#ff8a3d">確定 50%</text>
+      <text id="lblMaybe" x="880" y="316" fill="#d9a441">かも 30%</text>
+      <text x="880" y="407" fill="#7f8c9a">0%</text>
+    </g>
+
+    <!-- 確率の軌跡と印 -->
+    <polyline id="trace" fill="none" stroke="#8fd0e2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points=""/>
+    <g id="marks"></g>
+
+    <!-- 水槽の中：泡、PUKA、水面 -->
+    <g clip-path="url(#inTank)">
+      <g id="bubbles"></g>
+      <g id="surfglow"><ellipse cx="750" cy="22" rx="34" ry="7" fill="#ffb066" opacity=".22" filter="url(#soft)"/></g>
+      <g id="puka" transform="translate(750 398)">
+        <path id="dome" d="M -50 0 C -50 -58 50 -58 50 0 C 50 9 -50 9 -50 0 Z" fill="url(#domeFill)" opacity="0"/>
+        <g class="eyes" id="eyesThin" filter="url(#glow)" fill="#ffb066">
+          <rect x="-29" y="-22" width="18" height="7" rx="3.5"/><rect x="11" y="-22" width="18" height="7" rx="3.5"/>
+        </g>
+        <g class="eyes" id="eyesOpen" filter="url(#glow)" fill="#ffb066">
+          <rect x="-27" y="-31" width="15" height="22" rx="5"/><rect x="12" y="-31" width="15" height="22" rx="5"/>
+        </g>
+        <g class="eyes" id="eyesHappy" filter="url(#glow)" fill="none" stroke="#ffb066" stroke-width="6" stroke-linecap="round">
+          <path d="M -29 -14 q 9 -13 18 0"/><path d="M 11 -14 q 9 -13 18 0"/>
+        </g>
+      </g>
+      <g id="surf" opacity="0">
+        <ellipse cx="750" cy="10" rx="53" ry="6" fill="#05080c"/>
+        <ellipse cx="750" cy="6" rx="66" ry="5" fill="none" stroke="#aac8e6" stroke-opacity=".5"/>
+        <ellipse cx="750" cy="7" rx="88" ry="7" fill="none" stroke="#aac8e6" stroke-opacity=".22"/>
+      </g>
+      <path id="surface" fill="none" stroke="#96b9dc" stroke-opacity=".5" stroke-width="1.5" d=""/>
+    </g>
+
+    <!-- 聞こえた音素（新しい音が右。泡と違って残る） -->
+    <text x="60" y="446" font-size="11.5" fill="#7f8c9a">聞こえた音素</text>
+    <g clip-path="url(#inTicker)"><text id="heard" class="mono" x="610" y="446" font-size="13.5" text-anchor="end"></text></g>
+
+    <!-- このことばの音素 -->
+    <text x="60" y="478" font-size="11.5" fill="#7f8c9a">このことばの音素</text>
+    <g id="phones"></g>
+
+    <!-- 字幕 -->
+    <text id="caption" class="thin" x="750" y="502" font-size="24" fill="#f5f5f7" text-anchor="middle" letter-spacing="1.5"></text>
+  </svg>
 </div>
-</main>
 
 <script>
 const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
 const MAYBE_HOLD = 4, AWAKE_HOLD = 3;
-const HISTORY = 250; // 10 s at 0.04 s/frame
-let state = null, scores = new Array(HISTORY).fill(0), marks = [];
+const BOTTOM = 403, PER = 3.06, DOME = 43.5;          // 水槽の底、1%あたりの高さ、PUKAの頭の高さ
+const GX0 = 60, GX1 = 650, TX0 = 651.5, TX1 = 848.5;  // グラフと水槽の左右
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const Y = p => BOTTOM - clamp(p, 0, 100) * PER;
+
+let state = null, history = 250, scores = new Array(history).fill(0), marks = [];
 let ctx = null, media = null, node = null, running = false;
 let pending = [], pendingLength = 0, sending = false;
-let mode = "stopped", until = 0, heard = [];
+let mode = "stopped", until = 0, eventProb = 0;
+let latest = 0, shown = 0, level = 0, levelShown = 0, domeY = 398, surfaceY = 250;
+let bubbles = [], queue = [], heard = [], lastSpawn = 0, lastFrame = performance.now();
 
 async function call(path, body, kind = "application/json") {
   const response = await fetch(path, body === undefined ? {} :
@@ -143,44 +257,64 @@ async function call(path, body, kind = "application/json") {
 }
 
 function notice(text) { $("notice").textContent = text || ""; }
+function svg(name, attrs = {}, text) {
+  const el = document.createElementNS(NS, name);
+  for (const key in attrs) el.setAttribute(key, attrs[key]);
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+/* しきい値に合わせて水かさと線を置く */
+function layout() {
+  const sure = Math.round(state.sure * 100), maybe = Math.round(state.maybe * 100);
+  const s = Y(sure), m = Y(maybe);
+  surfaceY = s;
+  for (const id of ["water", "gwater"]) { $(id).setAttribute("y", s); $(id).setAttribute("height", BOTTOM - s); }
+  for (const [id, y] of [["lineSure", s], ["lineMaybe", m]]) { $(id).setAttribute("y1", y); $(id).setAttribute("y2", y); }
+  $("lblSure").setAttribute("y", s + 5); $("lblSure").textContent = `確定 ${sure}%`;
+  $("lblMaybe").setAttribute("y", Math.max(m + 5, s + 21)); $("lblMaybe").textContent = `かも ${maybe}%`;
+  $("sure").value = sure; $("maybe").value = maybe;
+  $("surev").textContent = `${sure}%`; $("maybev").textContent = `${maybe}%`;
+}
 
 function show(next) {
+  const phraseChanged = !state || state.phrase !== next.phrase;
   state = next;
+  const wanted = Math.round(10 / (state.frame_seconds || 0.04));
+  if (wanted !== history) { history = wanted; scores = new Array(history).fill(0); marks = []; }
   $("phrase").value = state.phrase;
-  $("phones").replaceChildren(...state.phones.map(p => Object.assign(document.createElement("span"), { textContent: p })));
+  $("caption").textContent = state.phrase;
   $("phraseinfo").textContent = `${state.phones.length}音素（最大 ${state.longest_seconds} 秒）。` +
-    (state.short ? " 6 音素より短い語句は誤通知が増えやすくなります。" : " ひらがな・カタカナで好きな言葉へ変更できます。");
-  const surePct = Math.round(state.sure * 100);
-  const maybePct = Math.round(state.maybe * 100);
-  $("sure").value = surePct; $("maybe").value = maybePct;
-  $("surev").textContent = `${surePct}%`; $("maybev").textContent = `${maybePct}%`;
+    (state.short ? " 6音素より短いことばは、誤って起きやすくなります。" : "");
+  const step = Math.min(24, 540 / Math.max(1, state.phones.length));
+  $("phones").replaceChildren(...state.phones.flatMap((p, i) => [
+    svg("circle", { cx: 70 + i * step, cy: 500, r: 9.5 }), svg("text", { x: 70 + i * step, y: 503.5 }, p)]));
   const select = $("model");
   select.replaceChildren(...state.models.map(m => Object.assign(document.createElement("option"), { value: m.id, textContent: m.label })));
   select.value = state.model;
-  banner();
+  layout(); drawGraph(); banner();
+  if (phraseChanged) { scores.fill(0); marks = []; drawGraph(); }
 }
 
 function setMode(next, seconds) { mode = next; until = seconds ? performance.now() + seconds * 1000 : 0; banner(); }
 
 function banner() {
+  document.body.dataset.mode = mode;
   const left = Math.max(0, Math.ceil((until - performance.now()) / 1000));
-  const phrase = state ? state.phrase : "";
-  const text = {
-    stopped: ["停止中", "「聞きはじめる」を押すと、マイクの音をローカルで検出します。"],
-    waiting: ["待機中", `「${phrase}」を待っています。`],
-    maybe: ["かも", `呼ばれたかもしれません。続きを聞いています（あと ${left} 秒）。`],
-    awake: ["起動しました", `「${phrase}」を検出しました（あと ${left} 秒で待機に戻ります）。`],
+  $("status").textContent = {
+    stopped: "停止中　「聞きはじめる」を押すと、マイクの音を聞きます",
+    waiting: "待機中",
+    maybe: `かも　続きを聞いています（あと ${left} 秒）`,
+    awake: `起動しました（あと ${left} 秒で待機に戻ります）`,
   }[mode];
-  $("banner").dataset.mode = mode;
-  $("big").textContent = text[0]; $("small").textContent = text[1];
 }
 
 function log(level, prob, length, memo) {
   const row = document.createElement("tr");
-  const cells = [new Date().toLocaleTimeString("ja-JP"), level, prob ?? "", length ?? "", memo ?? ""];
-  cells.forEach((value, i) => {
+  [new Date().toLocaleTimeString("ja-JP"), level, prob ?? "", length ?? "", memo ?? ""].forEach((value, i) => {
     const cell = document.createElement("td");
     if (i === 2 || i === 3) cell.className = "num";
+    if (i === 1) cell.className = level === "確定" ? "sure" : level === "かも" ? "maybe" : "";
     cell.textContent = value; row.append(cell);
   });
   $("log").prepend(row);
@@ -189,56 +323,93 @@ function log(level, prob, length, memo) {
 
 function handle(update) {
   for (const s of update.scores) { scores.push(s); scores.shift(); marks.forEach(m => m.age++); }
-  marks = marks.filter(m => m.age < HISTORY);
+  if (update.scores.length) latest = update.scores[update.scores.length - 1];
+  marks = marks.filter(m => m.age < history);
+  for (const token of update.heard) { const b = { token, hit: false }; queue.push(b); heard.push(b); }
+  heard = heard.slice(-60);
+  if (queue.length > 40) queue = queue.slice(-40);
   for (const e of update.events) {
     marks.push({ age: update.scores.length - 1 - e.at, level: e.level, score: e.prob });
     if (e.level === "sure") {
       log("確定", `${e.prob.toFixed(0)}%`, e.length_seconds.toFixed(2) + "秒", mode === "maybe" ? "「かも」のあとに確定" : "");
-      setMode("awake", AWAKE_HOLD);
+      eventProb = e.prob; setMode("awake", AWAKE_HOLD);
+      // このことばになった音素を、泡も下の並びも橙にする
+      heard.slice(-state.phones.length).forEach(b => { b.hit = true; if (b.g) b.g.classList.add("hit"); });
     } else {
       log("かも", `${e.prob.toFixed(0)}%`, e.length_seconds.toFixed(2) + "秒", mode === "awake" ? "起動中のため表示は変えず" : "");
-      if (mode !== "awake") setMode("maybe", MAYBE_HOLD);
+      if (mode !== "awake") { eventProb = e.prob; setMode("maybe", MAYBE_HOLD); }
     }
   }
-  if (update.heard.length) {
-    heard.push(...update.heard); heard = heard.slice(-60);
-    $("heardtext").textContent = heard.join(" ");
-  }
-  draw();
+  drawGraph(); drawHeard();
 }
 
-function draw() {
-  const canvas = $("chart"), ratio = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (canvas.width !== w * ratio) { canvas.width = w * ratio; canvas.height = h * ratio; }
-  const g = canvas.getContext("2d"), css = getComputedStyle(document.documentElement);
-  const colour = name => css.getPropertyValue(name).trim();
-  g.setTransform(ratio, 0, 0, ratio, 0, 0); g.clearRect(0, 0, w, h);
-  const left = 40, right = 8, top = 10, bottom = 18;
-  const X = i => left + (w - left - right) * i / (HISTORY - 1);
-  const Y = v => top + (h - top - bottom) * (1 - Math.min(100, Math.max(0, v)) / 100);
-  g.font = "11px sans-serif"; g.fillStyle = colour("--muted"); g.strokeStyle = colour("--line"); g.lineWidth = 1;
-  for (const v of [0, 25, 50, 75, 100]) {
-    g.beginPath(); g.moveTo(left, Y(v)); g.lineTo(w - right, Y(v)); g.stroke();
-    g.textAlign = "right"; g.fillText(`${v}%`, left - 6, Y(v) + 4);
+function drawHeard() {
+  $("heard").replaceChildren(...heard.map(b => svg("tspan", b.hit ? { dx: 7, class: "hit" } : { dx: 7 }, b.token)));
+}
+
+function drawGraph() {
+  const X = i => GX0 + (GX1 - GX0) * i / (history - 1);
+  $("trace").setAttribute("points", scores.map((s, i) => `${X(i).toFixed(1)},${Y(s).toFixed(1)}`).join(" "));
+  $("marks").replaceChildren(...marks.flatMap(m => {
+    const x = X(history - 1 - m.age), y = Y(m.score), sure = m.level === "sure";
+    return [
+      svg("circle", { cx: x, cy: y, r: 6, fill: sure ? "#ff8a3d" : "#0b1017", stroke: sure ? "#0b1017" : "#d9a441", "stroke-width": 2.5 }),
+      svg("text", { x: clamp(x, GX0 + 16, GX1 - 22), y: y - 12, fill: sure ? "#ff8a3d" : "#d9a441" }, `${m.score.toFixed(0)}%`),
+    ];
+  }));
+}
+
+/* 毎コマの動き：水面のゆれ、PUKAの浮き沈み、泡 */
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000), t = now / 1000; lastFrame = now;
+  const s = surfaceY, awake = mode === "awake", stopped = mode === "stopped";
+
+  levelShown += (level - levelShown) * 0.25; level *= 0.92;
+  let d = "";
+  for (let x = TX0; x <= TX1 + 0.1; x += (TX1 - TX0) / 25) {
+    const y = s + (stopped ? 0 : 0.3 + levelShown * 4) * Math.sin(x * 0.09 + t * 5);
+    d += `${d ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(2)}`;
   }
-  g.textAlign = "left"; g.fillText("10秒前", left, h - 4); g.textAlign = "right"; g.fillText("いま", w - right, h - 4);
-  if (!state) return;
-  for (const [value, name, dash] of [[state.sure * 100, "--sure", []], [state.maybe * 100, "--maybe", [6, 4]]]) {
-    g.strokeStyle = colour(name); g.lineWidth = 1.5; g.setLineDash(dash);
-    g.beginPath(); g.moveTo(left, Y(value)); g.lineTo(w - right, Y(value)); g.stroke();
+  $("surface").setAttribute("d", d);
+
+  // PUKAの位置。起動中は水面に浮く。それ以外は頭のてっぺんが確率の高さにくる
+  shown += ((running ? latest : 0) - shown) * Math.min(1, dt * 10);
+  const p = mode === "maybe" ? Math.max(shown, eventProb) : shown;
+  const under = Math.min(BOTTOM - 5, Math.max(s + DOME + 4.5, Y(p) + DOME));
+  const target = awake ? s + 4 + Math.sin(t * 2) * 1.5 : under;
+  domeY += (target - domeY) * Math.min(1, dt * 6);
+  const out = clamp((s - (domeY - DOME)) / 40, 0, 1);                       // 水面から出ている割合
+  const depth = clamp((domeY - DOME - s) / Math.max(1, BOTTOM - s - DOME), 0, 1);
+  const dim = 0.42 - 0.3 * depth;                                           // 深いほど見えにくい
+  $("puka").setAttribute("transform", `translate(750 ${domeY.toFixed(2)})`);
+  $("dome").setAttribute("opacity", stopped ? 0 : (dim + (1 - dim) * out).toFixed(3));
+  $("surf").setAttribute("opacity", stopped ? 0 : out.toFixed(3));
+  $("surf").setAttribute("transform", `translate(0 ${s})`);
+  $("surfglow").setAttribute("transform", `translate(0 ${s})`);
+  $("surfglow").setAttribute("opacity", stopped ? 0 : out.toFixed(3));
+  const eyes = awake && out > 0.5 ? (eventProb >= 90 ? "eyesHappy" : "eyesOpen") : mode === "maybe" ? "eyesThin" : "";
+  for (const id of ["eyesThin", "eyesOpen", "eyesHappy"]) $(id).style.opacity = id === eyes ? (id === "eyesThin" ? 0.7 : 1) : 0;
+
+  $("pct").textContent = stopped ? "" : `${Math.round(awake || mode === "maybe" ? eventProb : shown)}%`;
+
+  // 泡：聞こえた音素が底から上がり、水面で消える
+  if (queue.length && now - lastSpawn > 70) {
+    lastSpawn = now;
+    const b = queue.shift();
+    b.x = TX0 + 12 + Math.random() * (TX1 - TX0 - 24); b.y = BOTTOM - 8;
+    b.speed = 60 + Math.random() * 25; b.phase = Math.random() * 6.3;
+    b.g = svg("g", { class: b.hit ? "bubble hit" : "bubble" });
+    b.g.append(svg("circle", { r: 8.5 }), svg("text", { y: 3.5 }, b.token));
+    $("bubbles").append(b.g); bubbles.push(b);
   }
-  g.setLineDash([]); g.strokeStyle = colour("--score"); g.lineWidth = 2; g.lineJoin = "round"; g.beginPath();
-  scores.forEach((s, i) => {
-    if (i === 0) g.moveTo(X(i), Y(s)); else g.lineTo(X(i), Y(s));
+  bubbles = bubbles.filter(b => {
+    b.y -= b.speed * dt;
+    if (b.y <= s + 10) { b.g.classList.add("pop"); setTimeout(() => b.g.remove(), 160); return false; }
+    b.g.setAttribute("transform", `translate(${(b.x + Math.sin(b.phase + t * 3) * 2).toFixed(1)} ${b.y.toFixed(1)})`);
+    return true;
   });
-  g.stroke();
-  for (const m of marks) {
-    const x = X(HISTORY - 1 - m.age), y = Y(m.score);
-    g.beginPath(); g.arc(x, y, 6, 0, 7);
-    g.fillStyle = colour(m.level === "sure" ? "--sure" : "--surface"); g.fill();
-    g.strokeStyle = colour(m.level === "sure" ? "--surface" : "--maybe"); g.lineWidth = 2.5; g.stroke();
-  }
+
+  requestAnimationFrame(frame);
 }
 
 async function send() {
@@ -281,46 +452,99 @@ async function start() {
     if (!running) return;
     const block = event.data; let peak = 0;
     for (let i = 0; i < block.length; i++) peak = Math.max(peak, Math.abs(block[i]));
-    $("level").firstElementChild.style.width = Math.min(100, Math.sqrt(peak) * 100) + "%";
+    level = Math.max(level, Math.min(1, Math.sqrt(peak)));
     pending.push(block); pendingLength += block.length;
     if (pendingLength >= ctx.sampleRate * 0.1) send();
   };
   ctx.createMediaStreamSource(media).connect(node);
-  scores.fill(0); marks = []; heard = []; $("heardtext").textContent = "";
+  scores.fill(0); marks = []; latest = 0; heard = []; drawGraph(); drawHeard();
   running = true; $("toggle").textContent = "止める"; setMode("waiting");
 }
 
+/* マイクの代わりに音声ファイルを、実際の速さでモデルへ流す */
+let fileTimer = null, player = null;
+async function playFile(buffer) {
+  if (running) await stop();
+  notice("");
+  const copy = buffer.slice(0);
+  const decoded = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(buffer);
+  const render = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000);
+  const source = render.createBufferSource();
+  source.buffer = decoded; source.connect(render.destination); source.start();
+  const samples = (await render.startRendering()).getChannelData(0);
+  await call("/start", { rate: 16000 });
+  scores.fill(0); marks = []; latest = 0; heard = []; drawGraph(); drawHeard();
+  running = true; $("toggle").textContent = "止める"; setMode("waiting");
+  player = new Audio(URL.createObjectURL(new Blob([copy])));
+  player.play().catch(() => {});   // 音を出せない時も、画面の動きは続ける
+  const began = performance.now();
+  let at = 0, busy = false;
+  fileTimer = setInterval(async () => {
+    if (busy) return;
+    const end = Math.min(samples.length, Math.floor((performance.now() - began) * 16));
+    if (end <= at) return;
+    busy = true;
+    try {
+      const pcm = new Int16Array(end - at); let peak = 0;
+      for (let i = at; i < end; i++) {
+        peak = Math.max(peak, Math.abs(samples[i]));
+        pcm[i - at] = Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32768)));
+      }
+      at = end; level = Math.max(level, Math.min(1, Math.sqrt(peak)));
+      handle(await call("/audio", pcm.buffer, "application/octet-stream"));
+      if (at >= samples.length) await stop();
+    } catch (error) { notice(error.message); await stop(); }
+    finally { busy = false; }
+  }, 100);
+}
+$("file").addEventListener("change", async () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  try { await playFile(await file.arrayBuffer()); }
+  catch (error) { notice("この音声ファイルは読めませんでした。"); await stop(); }
+  $("file").value = "";
+});
+
 async function stop() {
-  running = false; pending = []; pendingLength = 0;
+  clearInterval(fileTimer); fileTimer = null;
+  if (player) { player.pause(); player = null; }
+  running = false; pending = []; pendingLength = 0; latest = 0; level = 0; queue = [];
   if (media) media.getTracks().forEach(track => track.stop());
   if (ctx) await ctx.close();
   media = ctx = node = null;
-  $("level").firstElementChild.style.width = "0";
   $("toggle").textContent = "聞きはじめる"; setMode("stopped");
 }
 
 $("toggle").addEventListener("click", () => running ? stop() : start().catch(error => { notice(error.message); stop(); }));
 $("agc").addEventListener("change", async () => { if (running) { await stop(); await start(); } });
 
+/* 小窓の開け閉め */
+document.querySelectorAll("button[data-panel]").forEach(button => {
+  button.addEventListener("click", () => {
+    const open = button.getAttribute("aria-expanded") !== "true";
+    document.querySelectorAll("button[data-panel]").forEach(other => {
+      const on = other === button && open;
+      other.setAttribute("aria-expanded", on);
+      $("panel-" + other.dataset.panel).hidden = !on;
+    });
+  });
+});
+
 async function configure(change) {
-  try { show(await call("/configure", change)); notice(""); draw(); return true; }
+  try { show(await call("/configure", change)); notice(""); return true; }
   catch (error) { notice(error.message); return false; }
 }
 
 $("enrol").addEventListener("submit", async event => {
   event.preventDefault();
-  if (await configure({ phrase: $("phrase").value })) { scores.fill(0); marks = []; log("—", "", "", `ウェイクワードを「${state.phrase}」にしました`); }
+  if (await configure({ phrase: $("phrase").value })) log("—", "", "", `ことばを「${state.phrase}」にしました`);
 });
 $("model").addEventListener("change", async () => {
   if (await configure({ model: $("model").value })) log("—", "", "", `モデルを ${state.model} にしました`);
   else $("model").value = state.model;
 });
-document.querySelectorAll("button.preset").forEach(btn => {
-  btn.addEventListener("click", () => {
-    const sure = Number(btn.dataset.sure) / 100;
-    const maybe = Number(btn.dataset.maybe) / 100;
-    configure({ sure, maybe });
-  });
+document.querySelectorAll("button.preset").forEach(button => {
+  button.addEventListener("click", () => configure({ sure: button.dataset.sure / 100, maybe: button.dataset.maybe / 100 }));
 });
 
 let timer = null;
@@ -328,10 +552,8 @@ for (const id of ["sure", "maybe"]) {
   $(id).addEventListener("input", () => {
     let sure = +$("sure").value, maybe = +$("maybe").value;
     if (maybe > sure) { if (id === "sure") maybe = sure; else sure = maybe; }
-    $("sure").value = sure; $("maybe").value = maybe;
     state.sure = sure / 100; state.maybe = maybe / 100;
-    $("surev").textContent = `${sure}%`; $("maybev").textContent = `${maybe}%`;
-    draw(); clearTimeout(timer); timer = setTimeout(() => configure({ sure: sure / 100, maybe: maybe / 100 }), 200);
+    layout(); clearTimeout(timer); timer = setTimeout(() => configure({ sure: sure / 100, maybe: maybe / 100 }), 200);
   });
 }
 
@@ -341,8 +563,9 @@ setInterval(() => {
     setMode(running ? "waiting" : "stopped");
   } else if (until) banner();
 }, 200);
-window.addEventListener("resize", draw);
-call("/state").then(show).then(draw).catch(error => notice(error.message));
+
+call("/state").then(show).catch(error => notice(error.message));
+requestAnimationFrame(frame);
 </script>
 </body>
 </html>

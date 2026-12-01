@@ -83,7 +83,7 @@ def main() -> None:
     cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     cli.add_argument("--host", default="127.0.0.1")
     cli.add_argument("--port", type=int, default=8770)
-    cli.add_argument("--keyword", default="オーケー、グーグル", help="初期ウェイクワード（ひらがな・カタカナ）")
+    cli.add_argument("--keyword", default="オーケー、プカ", help="初期ウェイクワード（ひらがな・カタカナ）")
     cli.add_argument("--model", default="crnn", help="モデル名（crnn / conv）または ONNX ファイルパス")
     cli.add_argument("--threshold", type=float, default=0.50, help="確定の確率しきい値（0.05〜0.99、標準 0.50）")
     cli.add_argument("--maybe", type=float, default=0.30, help="「かも」の確率しきい値（0.05〜threshold、既定 0.30）")

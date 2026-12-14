@@ -1,4 +1,4 @@
-"""Try tiny-ja-wakeword live with your microphone in a browser.
+"""Try tiny-ja-wakeword v2 live with your microphone in a browser.
 
     python -m tiny_ja_wakeword.demo
 
@@ -7,6 +7,7 @@ Then open http://127.0.0.1:8770. Audio is processed locally on this machine and 
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,7 +18,7 @@ import numpy as np
 from .listener import Listener
 
 PAGE = Path(__file__).with_name("page.html")
-LIMIT = 4 << 20  # 4 MiB max per request
+LIMIT = 8 << 20  # 8 MiB max per request (supports 3-clip voice enrollment)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -69,13 +70,39 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(dict(ok=True))
             elif path == "/configure":
                 wanted = json.loads(self.body("application/json"))
-                state = self.listener.configure(
-                    **{k: wanted[k] for k in ("phrase", "model", "sure", "maybe") if k in wanted}
+                allowed = (
+                    "phrase",
+                    "model",
+                    "sure",
+                    "maybe",
+                    "commands",
+                    "capture_utterance",
+                    "reject_playback",
+                    "require_verified_speaker",
                 )
+                state = self.listener.configure(**{k: wanted[k] for k in allowed if k in wanted})
                 self.reply(state)
+            elif path == "/enroll":
+                payload = json.loads(self.body("application/json"))
+                rate = int(payload.get("rate", 16000))
+                clips_b64 = payload.get("clips", [])
+                clips = [
+                    np.frombuffer(base64.b64decode(b64), dtype="<i2").astype(np.float32) / 32768.0
+                    for b64 in clips_b64
+                ]
+                out = self.listener.enroll_voice(
+                    clips,
+                    rate,
+                    phrase=payload.get("phrase"),
+                    speaker_name=payload.get("speaker_name"),
+                )
+                self.reply(out)
+            elif path == "/clear_speakers":
+                self.body("application/json")
+                self.reply(self.listener.clear_speakers())
             else:
                 self.reply(dict(error="not found"), 404)
-        except (ValueError, KeyError, TypeError, OSError) as error:
+        except (ValueError, KeyError, TypeError, OSError, FileNotFoundError) as error:
             self.reply(dict(error=str(error)), 400)
 
 
@@ -83,7 +110,7 @@ def main() -> None:
     cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     cli.add_argument("--host", default="127.0.0.1")
     cli.add_argument("--port", type=int, default=8770)
-    cli.add_argument("--keyword", default="オーケー、プカ", help="初期ウェイクワード（ひらがな・カタカナ）")
+    cli.add_argument("--keyword", default="オーケー、プカ", help="初期ウェイクワード（かな・英数・基本漢字）")
     cli.add_argument("--model", default="crnn", help="モデル名（crnn / conv）または ONNX ファイルパス")
     cli.add_argument("--threshold", type=float, default=0.50, help="確定の確率しきい値（0.05〜0.99、標準 0.50）")
     cli.add_argument("--maybe", type=float, default=0.30, help="「かも」の確率しきい値（0.05〜threshold、既定 0.30）")
@@ -93,7 +120,7 @@ def main() -> None:
     Handler.listener = Listener(args.model, args.keyword, args.threshold, args.maybe)
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     url = f"http://{args.host}:{args.port}"
-    print(f"tiny-ja-wakeword デモ起動中: {url}  （止めるには Ctrl+C）", flush=True)
+    print(f"tiny-ja-wakeword v2 デモ起動中: {url}  （止めるには Ctrl+C）", flush=True)
     if args.open:
         webbrowser.open(url)
     try:

@@ -1,6 +1,5 @@
-// Zero-allocation pure C++17 streaming INT8 engine for conv2d-dsconv-508k-bal (~526 KB Flash, ~82 KB SRAM).
-// Uses dynamic symmetric INT8 x INT8 dot products on 1x1 convolutions (88% of MACs),
-// with automatic ESP-DSP SIMD hook when compiled on ESP32-S3 (ESP_PLATFORM).
+// Zero-allocation pure C++17 streaming INT8 engine for conv-se-v2 (CausalConv2DDSConvSE, C=208, SE=24).
+// ~525 KB Flash (.rodata), ~65 KB model SRAM, 40 ms streaming step, zero external libraries.
 #pragma once
 
 #include <algorithm>
@@ -10,29 +9,53 @@
 
 #include "weights_conv_int8.h"
 
-#if defined(ESP_PLATFORM) && __has_include("dsps_dotprod.h")
-#include "dsps_dotprod.h"
-#define TINY_JA_WW_USE_ESP_DSP 1
-#else
-#define TINY_JA_WW_USE_ESP_DSP 0
-#endif
-
 namespace tiny_ja_ww {
 
 inline float relu(float x) { return x > 0.0f ? x : 0.0f; }
 
+inline float sigmoid_fast(float x) {
+  if (x < -40.0f) return 0.0f;
+  if (x > 40.0f) return 1.0f;
+  return 1.0f / (1.0f + std::exp(-x));
+}
+
+// 16-element-aligned INT8 x INT8 -> INT32 inner product (n is always 208 or 320, both multiples of 16).
+// On ESP32-S3 with -DTINY_JA_WW_ESP32S3_PIE=1, uses 128-bit Xtensa LX7 PIE SIMD (16 MACs/cycle into 40-bit ACCX).
 inline int32_t dot_i8(const int8_t* a, const int8_t* b, int n) {
-#if TINY_JA_WW_USE_ESP_DSP
-  // ESP-DSP dsps_dotprod_s8 uses Xtensa LX7 PIE 128-bit SIMD on ESP32-S3
+#if defined(TINY_JA_WW_ESP32S3_PIE) && defined(__XTENSA__)
   int32_t acc = 0;
-  // Accumulate in blocks to stay safely inside int16/int32 precision
-  for (int i = 0; i < n; ++i) acc += static_cast<int32_t>(a[i]) * static_cast<int32_t>(b[i]);
-  return acc;
-#else
-  int32_t acc = 0;
-  for (int i = 0; i < n; ++i) acc += static_cast<int32_t>(a[i]) * static_cast<int32_t>(b[i]);
-  return acc;
+  int blocks = n >> 4;
+  if (blocks > 0) {
+    const int8_t* pa = a;
+    const int8_t* pb = b;
+    __asm__ __volatile__(
+        "ee.zero.accx\n"
+        "loopnez %[cnt], 1f\n"
+        "  ee.vld.128.ip q0, %[pa], 16\n"
+        "  ee.vld.128.ip q1, %[pb], 16\n"
+        "  ee.vmulas.s8.accx q0, q1\n"
+        "1:\n"
+        "rur.accx_0 %[out]\n"
+        : [pa] "+r"(pa), [pb] "+r"(pb), [out] "=r"(acc)
+        : [cnt] "r"(blocks)
+        : "memory");
+    for (int i = (blocks << 4); i < n; ++i) {
+      acc += static_cast<int32_t>(a[i]) * static_cast<int32_t>(b[i]);
+    }
+    return acc;
+  }
 #endif
+  int32_t acc0 = 0, acc1 = 0, acc2 = 0, acc3 = 0;
+  int i = 0;
+  for (; i + 3 < n; i += 4) {
+    acc0 += static_cast<int32_t>(a[i]) * static_cast<int32_t>(b[i]);
+    acc1 += static_cast<int32_t>(a[i + 1]) * static_cast<int32_t>(b[i + 1]);
+    acc2 += static_cast<int32_t>(a[i + 2]) * static_cast<int32_t>(b[i + 2]);
+    acc3 += static_cast<int32_t>(a[i + 3]) * static_cast<int32_t>(b[i + 3]);
+  }
+  int32_t acc = (acc0 + acc1) + (acc2 + acc3);
+  for (; i < n; ++i) acc += static_cast<int32_t>(a[i]) * static_cast<int32_t>(b[i]);
+  return acc;
 }
 
 inline float quantize_act_sym(const float* x, int8_t* xq, int n) {
@@ -58,10 +81,10 @@ inline float quantize_act_sym(const float* x, int8_t* xq, int n) {
 
 class StreamingConvInt8Model {
  public:
-  static constexpr int C = weights::kChannels;       // 224
-  static constexpr int B = weights::kNumBlocks;      // 8
-  static constexpr int V = weights::kNumTokens;      // 44
-  static constexpr int kMaxPad = 16;                 // max(4 * dilation) = 4 * 4 = 16
+  static constexpr int C = weights::kChannels;   // 208 (13 * 16)
+  static constexpr int S = weights::kSeDim;      // 24
+  static constexpr int B = weights::kNumBlocks;  // 8
+  static constexpr int V = weights::kNumTokens;  // 44
 
   StreamingConvInt8Model() { reset(); }
 
@@ -87,13 +110,11 @@ class StreamingConvInt8Model {
   }
 
  private:
-  // Causal streaming ring buffers (~70 KB total SRAM)
   float fb_chunk_[4][80];
   float c1_buf_[2][80];
   float c2_buf_[16][2][40];
   float c3_buf_[32][2][20];
 
-  // Compact ring buffers per DSConv block: total 68 * 224 floats = ~59.5 KB
   static constexpr int kPads[B] = {4, 8, 16, 4, 8, 16, 4, 8};
   static constexpr int kOffsets[B] = {0, 4, 12, 28, 32, 40, 56, 60};
   static constexpr int kTotalPad = 68;
@@ -102,7 +123,7 @@ class StreamingConvInt8Model {
   int fb_count_ = 0;
 
   void step_4frames(float out_logp[V]) {
-    // --- Conv1: (1, 6, 80) -> (16, 2, 40), k=(3,3), stride=(2,2), freq_pad=1 ---
+    // --- Conv1: (1, 6, 80) -> (16, 2, 40) ---
     float x1[6][80];
     std::memcpy(x1[0], c1_buf_[0], sizeof(float) * 80);
     std::memcpy(x1[1], c1_buf_[1], sizeof(float) * 80);
@@ -131,7 +152,7 @@ class StreamingConvInt8Model {
       }
     }
 
-    // --- Conv2: (16, 4, 40) -> (32, 1, 20), k=(3,3), stride=(2,2), freq_pad=1 ---
+    // --- Conv2: (16, 4, 40) -> (32, 1, 20) ---
     float x2[16][4][40];
     for (int c = 0; c < 16; ++c) {
       std::memcpy(x2[c][0], c2_buf_[c][0], sizeof(float) * 40 * 2);
@@ -161,7 +182,7 @@ class StreamingConvInt8Model {
       }
     }
 
-    // --- Conv3: (32, 3, 20) -> (32, 1, 10), k=(3,3), stride=(1,2), freq_pad=1 ---
+    // --- Conv3: (32, 3, 20) -> (32, 1, 10) ---
     float x3[32][3][20];
     for (int c = 0; c < 32; ++c) {
       std::memcpy(x3[c][0], c3_buf_[c][0], sizeof(float) * 20 * 2);
@@ -192,7 +213,7 @@ class StreamingConvInt8Model {
       }
     }
 
-    // --- Projection 1x1: 320 -> 224 (INT8 x INT8) ---
+    // --- Projection 1x1: 320 -> 208 (INT8 x INT8) ---
     int8_t q320[320];
     float s320 = quantize_act_sym(flat, q320, 320);
     float x[C];
@@ -201,20 +222,20 @@ class StreamingConvInt8Model {
       x[oc] = relu(static_cast<float>(acc) * (s320 * weights::proj_s[oc]) + weights::proj_b[oc]);
     }
 
-    // --- 8 Causal Depthwise-Separable Residual Blocks ---
+    // --- 8 Causal Depthwise-Separable + 5-Tap Causal Squeeze-and-Excitation Blocks ---
     float h_dw[C];
-    int8_t q224[C];
+    float ctx[C];
+    int8_t q_c[C];
+    float se_h[S];
+    float gate[C];
     float x_next[C];
+
     for (int bi = 0; bi < B; ++bi) {
       const int d = weights::kDilations[bi];
       const int pad = kPads[bi];
       const int base = kOffsets[bi];
       const int pos = ds_pos_[bi];
-      const int8_t* dw_q = weights::kBlkDwQ[bi];
-      const float* dw_s = weights::kBlkDwS[bi];
-      const float* dw_b = weights::kBlkDwB[bi];
 
-      // Historical tap indices in ring buffer: tap 0..3 at offsets 4d, 3d, 2d, 1d ago; tap 4 is current x
       int idx0 = (pos + pad - 4 * d) % pad;
       int idx1 = (pos + pad - 3 * d) % pad;
       int idx2 = (pos + pad - 2 * d) % pad;
@@ -224,7 +245,12 @@ class StreamingConvInt8Model {
       const float* r2 = ds_ring_[base + idx2];
       const float* r3 = ds_ring_[base + idx3];
 
+      const int8_t* dw_q = weights::kBlkDwQ[bi];
+      const float* dw_s = weights::kBlkDwS[bi];
+      const float* dw_b = weights::kBlkDwB[bi];
+
       for (int c = 0; c < C; ++c) {
+        ctx[c] = (r0[c] + r1[c] + r2[c] + r3[c] + x[c]) * 0.2f;
         const int8_t* w = dw_q + c * 5;
         float acc = r0[c] * static_cast<float>(w[0]) +
                     r1[c] * static_cast<float>(w[1]) +
@@ -234,29 +260,49 @@ class StreamingConvInt8Model {
         h_dw[c] = relu(acc * dw_s[c] + dw_b[c]);
       }
 
+      // 5-tap Causal SE gate: C (208) -> S (24, ReLU) -> C (208, Sigmoid)
+      float s_ctx = quantize_act_sym(ctx, q_c, C);
+      const int8_t* se1_q = weights::kBlkSe1Q[bi];
+      const float* se1_s = weights::kBlkSe1S[bi];
+      const float* se1_b = weights::kBlkSe1B[bi];
+      for (int j = 0; j < S; ++j) {
+        int32_t acc = dot_i8(q_c, se1_q + j * C, C);
+        se_h[j] = relu(static_cast<float>(acc) * (s_ctx * se1_s[j]) + se1_b[j]);
+      }
+
+      const int8_t* se2_q = weights::kBlkSe2Q[bi];
+      const float* se2_s = weights::kBlkSe2S[bi];
+      const float* se2_b = weights::kBlkSe2B[bi];
+      for (int oc = 0; oc < C; ++oc) {
+        const int8_t* w2 = se2_q + oc * S;
+        float acc2 = 0.0f;
+        for (int j = 0; j < S; ++j) acc2 += se_h[j] * static_cast<float>(w2[j]);
+        gate[oc] = sigmoid_fast(acc2 * se2_s[oc] + se2_b[oc]);
+      }
+
       // Push current x into ring buffer before updating x
       std::memcpy(ds_ring_[base + pos], x, sizeof(float) * C);
       ds_pos_[bi] = (pos + 1) % pad;
 
-      // Pointwise 1x1: 224 -> 224 (INT8 x INT8) + Residual + ReLU
-      float s_dw = quantize_act_sym(h_dw, q224, C);
+      // Pointwise 1x1: 208 -> 208 (INT8 x INT8) * SE gate + Residual + ReLU
+      float s_dw = quantize_act_sym(h_dw, q_c, C);
       const int8_t* pw_q = weights::kBlkPwQ[bi];
       const float* pw_s = weights::kBlkPwS[bi];
       const float* pw_b = weights::kBlkPwB[bi];
       for (int oc = 0; oc < C; ++oc) {
-        int32_t acc = dot_i8(q224, pw_q + oc * C, C);
+        int32_t acc = dot_i8(q_c, pw_q + oc * C, C);
         float pw = static_cast<float>(acc) * (s_dw * pw_s[oc]) + pw_b[oc];
-        x_next[oc] = relu(x[oc] + pw);
+        x_next[oc] = relu(x[oc] + pw * gate[oc]);
       }
       std::memcpy(x, x_next, sizeof(float) * C);
     }
 
-    // --- Output head 1x1: 224 -> 44 + LogSoftmax ---
-    float s_out = quantize_act_sym(x, q224, C);
+    // --- Output head 1x1: 208 -> 44 + LogSoftmax ---
+    float s_out = quantize_act_sym(x, q_c, C);
     float logits[V];
     float max_l = -1e30f;
     for (int v = 0; v < V; ++v) {
-      int32_t acc = dot_i8(q224, weights::out_q + v * C, C);
+      int32_t acc = dot_i8(q_c, weights::out_q + v * C, C);
       logits[v] = static_cast<float>(acc) * (s_out * weights::out_s[v]) + weights::out_b[v];
       if (logits[v] > max_l) max_l = logits[v];
     }

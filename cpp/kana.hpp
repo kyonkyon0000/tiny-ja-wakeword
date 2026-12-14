@@ -1,4 +1,5 @@
-// Zero-dictionary UTF-8 Japanese hiragana/katakana -> 44-token CTC phoneme ID converter in pure C++17.
+// Zero-dictionary UTF-8 Japanese hiragana/katakana (+ common ASCII wakewords) -> 44-token CTC phoneme ID converter
+// and spoken pronunciation variant expander in pure C++17.
 #pragma once
 
 #include <cstdint>
@@ -7,7 +8,6 @@
 
 namespace tiny_ja_ww {
 
-// Token IDs matching the 44-token model vocabulary (<blk>=0 .. z=43)
 enum TokenId : int {
   TOK_BLK = 0, TOK_UNK = 1, TOK_I = 2, TOK_N = 3, TOK_U = 4,
   TOK_a = 5, TOK_b = 6, TOK_by = 7, TOK_ch = 8, TOK_cl = 9,
@@ -57,11 +57,39 @@ inline bool is_skip_cp(uint32_t cp) {
          cp == 0x300C || cp == 0x300D || cp == '(' || cp == ')' || cp == '~' || cp == 0x301C;
 }
 
-// Convert UTF-8 hiragana/katakana string to phoneme token IDs. Returns false if unsupported chars exist.
+inline std::string preprocess_common_ascii(const std::string& utf8_text) {
+  // Replace leading/inline common ASCII prefixes ("OK" -> "おーけー", "HEY" -> "へい") without external tables
+  std::string out;
+  out.reserve(utf8_text.size() + 16);
+  size_t i = 0, n = utf8_text.size();
+  auto eq_ci = [&](size_t pos, const char* pat, size_t len) -> bool {
+    if (pos + len > n) return false;
+    for (size_t k = 0; k < len; ++k) {
+      char c = utf8_text[pos + k];
+      if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+      if (c != pat[k]) return false;
+    }
+    bool next_alpha = (pos + len < n) &&
+                      ((utf8_text[pos + len] >= 'A' && utf8_text[pos + len] <= 'Z') ||
+                       (utf8_text[pos + len] >= 'a' && utf8_text[pos + len] <= 'z'));
+    return !next_alpha;
+  };
+  while (i < n) {
+    if (eq_ci(i, "okay", 4)) { out += "おーけー"; i += 4; continue; }
+    if (eq_ci(i, "ok", 2))   { out += "おーけー"; i += 2; continue; }
+    if (eq_ci(i, "hey", 3))  { out += "へい"; i += 3; continue; }
+    if (eq_ci(i, "puka", 4)) { out += "ぷか"; i += 4; continue; }
+    if (eq_ci(i, "siri", 4)) { out += "しり"; i += 4; continue; }
+    out.push_back(utf8_text[i++]);
+  }
+  return out;
+}
+
+// Convert UTF-8 hiragana/katakana (+ OK/Hey) string to phoneme token IDs. Returns false if unsupported chars exist.
 inline bool kana_to_token_ids(const std::string& utf8_text, std::vector<int>& out) {
   out.clear();
-  auto raw = utf8_to_codepoints(utf8_text);
-  // Normalize katakana (U+30A1..U+30F6) -> hiragana (U+3041..U+3096)
+  auto pre = preprocess_common_ascii(utf8_text);
+  auto raw = utf8_to_codepoints(pre);
   std::vector<uint32_t> hira;
   hira.reserve(raw.size());
   for (uint32_t cp : raw) {
@@ -71,7 +99,6 @@ inline bool kana_to_token_ids(const std::string& utf8_text, std::vector<int>& ou
 
   auto push2 = [&](int a, int b) { out.push_back(a); out.push_back(b); };
   auto match_digraph = [&](uint32_t a, uint32_t b) -> bool {
-    // Small ya/yu/yo/e/a/i/u/o: ゃ=3083, ゅ=3085, ょ=3087, ぁ=3041, ぃ=3043, ぅ=3045, ぇ=3047, ぉ=3049
     int v = -1;
     if (b == 0x3083 || b == 0x3041) v = TOK_a;
     else if (b == 0x3043) v = TOK_i;
@@ -83,37 +110,37 @@ inline bool kana_to_token_ids(const std::string& utf8_text, std::vector<int>& ou
     bool small_y = (b == 0x3083 || b == 0x3085 || b == 0x3087 || b == 0x3047);
     if (small_y) {
       switch (a) {
-        case 0x304D: push2(TOK_ky, v); return true;  // き
-        case 0x304E: push2(TOK_gy, v); return true;  // ぎ
-        case 0x3057: push2(TOK_sh, v); return true;  // し
-        case 0x3058: case 0x3062: push2(TOK_j, v); return true;  // じ・ぢ
-        case 0x3061: push2(TOK_ch, v); return true;  // ち
-        case 0x306B: push2(TOK_ny, v); return true;  // に
-        case 0x3072: push2(TOK_hy, v); return true;  // ひ
-        case 0x3073: push2(TOK_by, v); return true;  // び
-        case 0x3074: push2(TOK_py, v); return true;  // ぴ
-        case 0x307F: push2(TOK_my, v); return true;  // み
-        case 0x308A: push2(TOK_ry, v); return true;  // り
+        case 0x304D: push2(TOK_ky, v); return true;
+        case 0x304E: push2(TOK_gy, v); return true;
+        case 0x3057: push2(TOK_sh, v); return true;
+        case 0x3058: case 0x3062: push2(TOK_j, v); return true;
+        case 0x3061: push2(TOK_ch, v); return true;
+        case 0x306B: push2(TOK_ny, v); return true;
+        case 0x3072: push2(TOK_hy, v); return true;
+        case 0x3073: push2(TOK_by, v); return true;
+        case 0x3074: push2(TOK_py, v); return true;
+        case 0x307F: push2(TOK_my, v); return true;
+        case 0x308A: push2(TOK_ry, v); return true;
         default: break;
       }
     }
-    if (a == 0x3075) {  // ふ
+    if (a == 0x3075) {
       if (b == 0x3085 || b == 0x3087) { push2(TOK_fy, v); return true; }
       if (b == 0x3041 || b == 0x3043 || b == 0x3047 || b == 0x3049) { push2(TOK_f, v); return true; }
     }
-    if (a == 0x3066) {  // て
+    if (a == 0x3066) {
       if (b == 0x3043) { push2(TOK_t, TOK_i); return true; }
       if (b == 0x3085) { push2(TOK_ty, TOK_u); return true; }
     }
-    if (a == 0x3067) {  // で
+    if (a == 0x3067) {
       if (b == 0x3043) { push2(TOK_d, TOK_i); return true; }
       if (b == 0x3085) { push2(TOK_dy, TOK_u); return true; }
     }
-    if (a == 0x3068 && b == 0x3045) { push2(TOK_t, TOK_u); return true; }  // とぅ
-    if (a == 0x3069 && b == 0x3045) { push2(TOK_d, TOK_u); return true; }  // どぅ
+    if (a == 0x3068 && b == 0x3045) { push2(TOK_t, TOK_u); return true; }
+    if (a == 0x3069 && b == 0x3045) { push2(TOK_d, TOK_u); return true; }
     if (a == 0x3064 && (b == 0x3041 || b == 0x3043 || b == 0x3047 || b == 0x3049)) { push2(TOK_ts, v); return true; }
     if (a == 0x3046 && (b == 0x3043 || b == 0x3047 || b == 0x3049)) { push2(TOK_w, v); return true; }
-    if (a == 0x3094) {  // ゔ
+    if (a == 0x3094) {
       if (b == 0x3085) { push2(TOK_by, TOK_u); return true; }
       if (b == 0x3041 || b == 0x3043 || b == 0x3047 || b == 0x3049) { push2(TOK_v, v); return true; }
     }
@@ -128,14 +155,13 @@ inline bool kana_to_token_ids(const std::string& utf8_text, std::vector<int>& ou
   for (size_t i = 0; i < hira.size(); ) {
     uint32_t ch = hira[i];
     if (is_skip_cp(ch)) { prev_break = true; ++i; continue; }
-    if (ch == 0x30FC) {  // ー
+    if (ch == 0x30FC) {
       if (!out.empty() && is_vowel_token(out.back())) out.push_back(out.back());
       ++i; continue;
     }
     if (i + 1 < hira.size() && match_digraph(ch, hira[i + 1])) {
       prev_break = false; i += 2; continue;
     }
-    // Single hiragana mapping
     switch (ch) {
       case 0x3042: case 0x3041: out.push_back(TOK_a); break;
       case 0x3044: case 0x3043: case 0x3090: out.push_back(TOK_i); break;
@@ -194,6 +220,57 @@ inline bool kana_to_token_ids(const std::string& utf8_text, std::vector<int>& ou
     ++i;
   }
   return !out.empty();
+}
+
+// Expand a canonical token ID sequence into up to 3 natural spoken pronunciation variants:
+// 1. Canonical sequence
+// 2. Spoken long-e swap (e+i <-> e+e) or trailing particle ha->wa (h+a -> w+a)
+// 3. Fast-speech long-vowel compression (o+o -> o, e+e -> e, u+u -> u if length >= 5)
+inline std::vector<std::vector<int>> expand_token_variants(const std::vector<int>& base, size_t max_variants = 3) {
+  std::vector<std::vector<int>> vars;
+  if (base.empty()) return vars;
+  vars.push_back(base);
+
+  auto add_unique = [&](const std::vector<int>& cand) {
+    if (cand.empty() || vars.size() >= max_variants) return;
+    for (const auto& existing : vars) {
+      if (existing == cand) return;
+    }
+    vars.push_back(cand);
+  };
+
+  // Trailing h+a -> w+a (e.g. こんにちは / 〜は) when phrase has >= 6 phonemes
+  if (base.size() >= 6 && base[base.size() - 2] == TOK_h && base[base.size() - 1] == TOK_a) {
+    auto v_wa = base;
+    v_wa[v_wa.size() - 2] = TOK_w;
+    add_unique(v_wa);
+  }
+
+  // e + i -> e + e and e + e -> e + i
+  auto v_ei = base;
+  bool ch_ei = false;
+  for (size_t i = 0; i + 1 < v_ei.size(); ++i) {
+    if (v_ei[i] == TOK_e && v_ei[i + 1] == TOK_i) { v_ei[i + 1] = TOK_e; ch_ei = true; }
+  }
+  if (ch_ei) add_unique(v_ei);
+
+  auto v_ee = base;
+  bool ch_ee = false;
+  for (size_t i = 0; i + 1 < v_ee.size(); ++i) {
+    if (v_ee[i] == TOK_e && v_ee[i + 1] == TOK_e) { v_ee[i + 1] = TOK_i; ch_ee = true; }
+  }
+  if (ch_ee) add_unique(v_ee);
+
+  // Fast-speech long-vowel compression
+  std::vector<int> v_fast;
+  v_fast.reserve(base.size());
+  for (int tok : base) {
+    if (!v_fast.empty() && is_vowel_token(tok) && v_fast.back() == tok) continue;
+    v_fast.push_back(tok);
+  }
+  if (v_fast.size() != base.size() && v_fast.size() >= 5) add_unique(v_fast);
+
+  return vars;
 }
 
 }  // namespace tiny_ja_ww

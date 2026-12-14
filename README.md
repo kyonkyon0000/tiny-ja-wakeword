@@ -1,154 +1,197 @@
 # tiny-ja-wakeword
 
-**約 629 KB（8 ビット ONNX）で動作する、日本語オープン語彙・雑音耐性ストリーミングウェイクワード検出器**
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](pyproject.toml)
+[![Model Size](https://img.shields.io/badge/ONNX-~600_KB-green.svg)](#同梱モデルとマイコン対応)
 
-ひらがな・カタカナで好きな言葉を指定するだけで、追加学習や外部辞書（OpenJTalk 等）なしにすぐ動作します。
+**約 600 KB で動作する、日本語のストリーミング・ウェイクワード検出器（v2）**
 
-![ブラウザマイクデモで「オーケー、プカ」を検出した画面](docs/demo-screenshot.png)
+好きな呼びかけ語を文字で指定するだけで、追加学習や外部辞書なしですぐに反応します。
+Raspberry Pi や PC での音声アシスタント・ロボット開発のほか、ESP32-S3 などのマイコン向け純 C++17 実装も同梱しています。
 
-本モデルは、公開されている日本語音素キーワード検出モデル [mitsu-h/icefall-ja-phoneme-kws-cv25](https://huggingface.co/mitsu-h/icefall-ja-phoneme-kws-cv25)（Zipformer Transducer・約 299 万重み・約 12 MB）をベースに蒸留して作成しました。
-154 時間の日本語音声と実測の環境音・室内反響を用いてわずか **53 万重み（8 ビット ONNX 約 629 KB）** へ小型化した結果、90 分連続評価（誤通知 0.5 回/時以下）の取りこぼし率で以下の精度を達成しています。
+![ブラウザマイクデモの画面](docs/demo-screenshot.png)
 
-- 元の公開モデル（[mitsu-h/icefall-ja-phoneme-kws-cv25](https://huggingface.co/mitsu-h/icefall-ja-phoneme-kws-cv25)・約 299 万重み・約 12 MB）との比較：静かな環境で **23.2% → 7.6%** へ約 1/3 に削減（モデル容量は **約 1/19**）。
-- 同 Zipformer エンコーダに 2 層残差 CTC と双方向 GRU 検証器を載せた大型構成（計 **344 万重み**・約 13.6 MB）との比較：静かな環境でほぼ同等（**7.6%** 対 6.6%）、日常雑音 10 dB で **36.1% → 26.5%**、騒がしい室内 5 dB で **51.7% → 35.1%** と雑音環境では大きく上回っています。
-
-### 主な特徴
-
-- **超軽量・高速**：モデル本体 **628.7 KB**（8 ビット ONNX）、音声 10 秒を CPU 1 スレッドで **13.2 ms**（CPU 負荷 **0.13%**）で処理。
-- **辞書ゼロ・ひらがな／カタカナで任意の語句を登録**：外部辞書や形態素解析器を使わず、ひらがな・カタカナから直接音素へ変換。
-- **直感的な 0〜100% しきい値**：語長補正と確率校正を ONNX メタデータに内蔵。利用者は `threshold=0.5`（50%：標準）を選ぶだけで動作。
-- **雑音・室内反響に強い**：10 dB の日常雑音環境・5 dB の騒がしい室内環境でも高精度を維持。
-- **商用利用可能なオープンライセンス**：コード・モデルともに **Apache License 2.0**。
+- **軽量・低遅延**：モデル本体 **約 600 KB**（8 ビット ONNX）、40 ミリ秒ごとに判定（CPU 1 スレッド負荷 0.28%）。
+- **雑音に強い**：日常の生活音（10 dB）や騒がしい室内（5 dB）でも高精度を維持。
+- **辞書不要でそのまま登録**：ひらがな・カタカナ・英数字・日常漢字（例：`OKプカ`、`電気つけて`、`タイマー3分`）に対応し、長音や助詞の発音揺れも自動で待機。
+- **実用機能つき（PC・Raspberry Pi）**：直後のコマンド認識、続き発話の自動切り出し、3 回録音による声登録、話者照合、テレビ・スピーカー再生音の誤反応防止。
 
 ---
 
-## 1. クイックスタート
-
-### インストール
+## インストールとデモ
 
 ```bash
 pip install .
 ```
 
-外部辞書（OpenJTalk 等）のインストールは不要です。ウェイクワードは **ひらがな または カタカナ** で指定してください。
-
-### ブラウザのマイクですぐ試す（デモ）
+インストール後、ブラウザのマイクですぐに動作を試せます（音声は端末内だけで処理されます）。
 
 ```bash
 tiny-ja-wakeword-demo --open
 ```
 
-または
+> 難読漢字を含む語句をそのまま入力したい場合は `pip install ".[kanji]"` で任意辞書を追加できます。
 
-```bash
-python -m tiny_ja_wakeword.demo --open
-```
+---
 
-ブラウザで `http://127.0.0.1:8770` が開き、マイクからのリアルタイム検出、ウェイクワードの即時変更（初期値：`オーケー、プカ`）、0〜100% しきい値プリセット（反応重視 30%・標準 50%・厳しめ 70%）、モデル切り替え（`crnn` / `conv`）を試せます。音声は端末内だけで処理され、外部へ送信・保存されません。
+## 基本の使い方
 
-画面は黒い水の水槽です。一致確率が水中のロボット（PUKA）の深さになり、確定のしきい値（水面）を越えると顔を出します。聞こえた音素は泡として上がり、グラフの下にも並びます。マイクが使えない時は、「設定」から音声ファイルを流して試せます。
+`Detector.feed()` に **モノラル・`-1.0` 〜 `1.0` の `float32` 音声配列** を渡すだけで検出できます。
+標本化周波数は `sample_rate` に渡せば 16 kHz 以外（44.1 kHz や 48 kHz など）も自動で変換されます。
 
-### Python から 3 行で使う
+### WAV ファイルから検出する（追加ライブラリ不要）
 
 ```python
+import wave
+import numpy as np
 from tiny_ja_wakeword import Detector
 
-detector = Detector("オーケー、グーグル", threshold=0.5)  # 0.0〜1.0（標準 0.5 = 50%）
-for event in detector.feed(pcm_16k_float32):             # -1.0〜1.0 のモノラル音声配列
-    print(event.phrase, f"{event.probability:.0%}", event.end_seconds)
+with wave.open("sample.wav", "rb") as wf:
+    sr = wf.getframerate()
+    ch = wf.getnchannels()
+    pcm16 = np.frombuffer(wf.readframes(wf.getnframes()), dtype="<i2")
+
+audio = pcm16.astype(np.float32) / 32768.0
+if ch > 1:
+    audio = audio.reshape(-1, ch).mean(axis=1)
+
+detector = Detector("OKプカ", threshold=0.5, sample_rate=sr)
+for event in detector.feed(audio, final=True):
+    print(f"検出: {event.phrase} ({event.probability:.0%}) {event.end_seconds:.2f}秒")
 ```
 
-複数ワードの同時待機にも対応しています。
+### マイクからリアルタイム検出する（`sounddevice` の例）
 
 ```python
-detector = Detector(["オーケー、グーグル", "ヘイ、シリ"], threshold=0.5, model="crnn")
+import sounddevice as sd
+from tiny_ja_wakeword import Detector
+
+detector = Detector(["OKプカ", "ヘイ、シリ"], threshold=0.5, sample_rate=16000)
+
+def callback(indata, frames, time_info, status):
+    # indata は (frames, 1) の float32 配列（-1.0 〜 1.0）
+    for event in detector.feed(indata[:, 0]):
+        print(f"検出: {event.phrase} ({event.probability:.0%})")
+
+with sd.InputStream(samplerate=16000, channels=1, dtype="float32", blocksize=640, callback=callback):
+    input("待機中です。終了するには Enter を押してください...\n")
 ```
 
-> **語句の指定について**：ウェイクワードはひらがな・カタカナ（例：`オーケー、グーグル`、`ヘイ、シリ`、`おはよう`）で指定します。6 音素以上（おおよそ 3〜4 モーラ以上）の語句にすると誤通知が少なく安定します。
+> **しきい値（`threshold`）の目安**：`0.30`（反応重視）・`0.50`（標準・既定）・`0.70`（誤反応を抑えたい場合）。
 
 ---
 
-## 2. 同梱モデル一覧
+## v2 で実装した機能
 
-2 種類の 8 ビット量子化ストリーミング ONNX モデルをパッケージに同梱しています。
+![tiny-ja-wakeword v2 で実装した機能一覧](docs/v2-features.svg)
 
-| モデル名 | ファイル | 容量 | 重み数 | 10 秒処理（CPU 1 スレッド） | 特徴・向いている用途 |
-|---|---|---:|---:|---:|---|
-| **`crnn`**（既定） | `ja-ww-crnn-int8.onnx` | **628.7 KB** | 53.0 万 | **13.2 ms**（負荷 0.13%） | 2 次元畳み込み＋連続学習 2 層 GRU（行列積展開・8 ビット）。最も高精度で、特に雑音・反響環境に強い。PC・Raspberry Pi・スマートフォン向け。 |
-| **`conv`** | `ja-ww-conv-int8.onnx` | **622.7 KB** | 51.4 万 | **14.4 ms**（負荷 0.14%） | 2 次元畳み込み＋1 次元分離畳み込み 8 層（全体静的 QDQ 8 ビット）。再帰層を持たず畳み込み命令だけで動くため、32 ビットマイコンや C++ 単体組み込み向け（[cpp/](cpp/README.md) に純 C++17 実装を同梱）。 |
+必要な機能だけ引数で有効にできます。使わない機能のモデルは読み込まれません。
 
----
+### 1. 呼びかけ直後のコマンド認識（追加モデル不要）
 
-## 3. 処理の流れ
+呼びかけを検出した直後の数秒間だけ、登録した操作語を同じモデルで判定します。
 
-```mermaid
-flowchart LR
-    A["マイク音声 (16 kHz)"] --> B["80次元 周波数特徴<br/>(10 ms ごと)"]
-    B --> C["8ビット ONNX 音響モデル<br/>(629 KB・160 ms ごとに状態更新)"]
-    C --> D["自由開始 CTC 整列<br/>(40 ms ごと)"]
-    D --> E["語長・発話比つき校正<br/>(ONNX メタデータ内蔵)"]
-    E --> F["0〜100% 確率判定<br/>(重複再発火抑止)"]
+```python
+detector = Detector(
+    "OKプカ",
+    commands=["電気つけて", "電気消して", "止めて", "タイマー3分"],
+    command_window=3.5,
+)
+
+for event in detector.feed(chunk):
+    if event.kind == "wakeword":
+        print("起動しました")
+    elif event.kind == "command":
+        print("コマンド実行:", event.phrase)
+```
+
+### 2. 続きの発話を話し終わりまで切り出す（追加モデル不要）
+
+「OKプカ、明日の天気は？」と続けて話した音声を、無音になるまで自動で切り出して 16 kHz の音声配列として返します。後段の文字起こし（Whisper 等）へそのまま渡せます。
+
+```python
+detector = Detector("OKプカ", capture_utterance=True)
+
+result = detector.feed_detailed(chunk)
+for utt in result["utterances"]:
+    print(f"続き発話を取得: {utt.duration_seconds:.2f}秒, サンプル数={len(utt.audio)}")
+    # utt.audio（16 kHz float32 配列）を文字起こしへ渡す
+```
+
+### 3. 3 回録音での声・話者登録と、テレビ再生音の除外
+
+3 回の短い録音から「その人の発音の癖」と「持ち主の声の特徴」を同時に登録できます。
+話者照合とスピーカー再生音の判定は **呼びかけを検出した瞬間だけ 1 回動く** ため、普段の待ち受け負荷は増えません。
+
+```python
+detector = Detector(
+    "OKプカ",
+    reject_playback=True,          # テレビ・スマホ等のスピーカー再生音を弾く
+    require_verified_speaker=True, # 登録した話者の声だけ許可する
+)
+
+# 3 回録音した音声配列（float32）から発音と話者をまとめて登録
+detector.enroll_phrase("OKプカ", [clip1, clip2, clip3], also_enroll_speaker="オーナー")
+detector.save_profile("owner.json")  # 次回は detector.load_profile("owner.json") で復元
+
+for event in detector.feed(chunk):
+    print(event.phrase, event.speaker, f"一致度={event.speaker_similarity:.0%}", f"生声={event.live_probability:.0%}")
 ```
 
 ---
 
-## 4. 評価指標と精度比較
+## 精度評価（v1 → v2）
 
-### 評価条件（学習データとの重複なし）
+学習に使っていない話者・語句・部屋・雑音で構成した 90 分連続音声（30 語句・302 回・802 話者、2 分割交差検証の完全未知語句）での取りこぼし率です。
 
-- **評価音声（`cv`）**：Common Voice 日本語 27.0 から学習話者・学習語句を完全に除いた **約 90 分の連続音声**（30 語句・各 10 話者・計 302 回の呼びかけ＋無関係な 900 発話、合計 802 話者）。
-- **日常雑音＋反響（`cv-noisy-10db`）**：上記 90 分に対し、学習用と部屋・音源単位で完全に分離した OpenSLR SLR28 の実測・模擬反響と環境音、および未使用評価文の背景会話を信号対雑音比 **8〜13 dB** で合成。
-- **騒がしい室内＋強い反響（`cv-noisy-5db`）**：同条件で信号対雑音比 **2〜8 dB**・反響 80%・背景会話 45% で合成。
-- **未知語句の検証**：0〜100% 確率校正の重みは 30 語句を半分ずつに分けた **2 分割交差検証（完全に未知の語句）** で評価。
+![v1 から v2 への取りこぼし率比較](docs/v1-vs-v2-comparison.svg)
 
-### 比較対象のモデル
+<details>
+<summary>詳細な数値比較表を開く（誤通知上限ごとの取りこぼし率・話者照合・再生音除外）</summary>
 
-- **公開 Transducer（約 299 万重み・約 12.0 MB）**：[mitsu-h/icefall-ja-phoneme-kws-cv25](https://huggingface.co/mitsu-h/icefall-ja-phoneme-kws-cv25) をそのまま `sherpa-onnx` の `KeywordSpotter` で実行した結果。
-- **Zipformer＋ResConv CTC（330 万重み・約 13.1 MB）**：上記 Zipformer エンコーダに 2 層因果的残差 CTC ヘッドを追加した教師構成。
-- **Zipformer＋ResConv＋BiGRU 検証器（344 万重み・約 13.6 MB）**：さらに双方向 GRU 検証器を組み合わせた大型構成。
+### ウェイクワード検出（取りこぼし率・低いほど高精度）
 
-### モデル別 取りこぼし率比較（低いほど良い）
-
-| モデル | 重み数（容量） | 静かな室内 `cv`<br>（≤0.25 / ≤0.5 / ≤1 回/時） | 日常雑音 `10 dB`<br>（≤0.5 / ≤1 / ≤2 回/時） | 騒がしい室内 `5 dB`<br>（≤0.5 / ≤1 / ≤2 回/時） |
+| モデル | 容量 / 応答 | 静かな室内<br>（≤0.25 / ≤0.5 / ≤1 回/時） | 日常雑音 10 dB<br>（≤0.25 / ≤0.5 / ≤1 回/時） | 騒がしい室内 5 dB<br>（≤0.25 / ≤0.5 / ≤1 回/時） |
 |---|---:|---:|---:|---:|
-| **`tiny-ja-wakeword` `crnn`（8 ビット・0〜100% 校正・未知語句）** | **53 万（629 KB）** | **8.9% / 7.6% / 5.0%** | **26.5% / 20.9% / 16.9%** | **35.1% / 32.8% / 28.1%** |
-| **`tiny-ja-wakeword` `conv`（8 ビット・0〜100% 校正・未知語句）** | **51 万（623 KB）** | 11.9% / 8.9% / 6.6% | 31.1% / 24.5% / 22.5% | 44.4% / 39.1% / 35.4% |
-| 参考：Zipformer＋BiGRU 検証器（大型比較・FP32） | 344 万（約 13.6 MB） | 8.6% / 6.6% / 5.3% | 36.1% / 31.8% / 28.5% | 51.7% / 47.7% / 43.4% |
-| 参考：Zipformer＋ResConv CTC（蒸留教師・FP32） | 330 万（約 13.1 MB） | 12.6% / 7.9% / 6.3% | 43.0% / 36.8% / 30.1% | 54.0% / 51.7% / 45.4% |
-| 参考：[mitsu-h/icefall-ja-phoneme-kws-cv25](https://huggingface.co/mitsu-h/icefall-ja-phoneme-kws-cv25)（公開 Transducer） | 299 万（約 12.0 MB） | 23.2% / 23.2% / 20.9% | — | — |
+| **v2 `crnn`（既定）** | **599 KB / 40 ms** | **6.6% / 5.3% / 5.0%** | **20.5% / 16.6% / 13.9%** | **26.5% / 25.5% / 23.2%** |
+| **v2 `conv`（ONNX）** | **748 KB / 40 ms** | **8.0% / 5.3% / 4.0%** | **19.2% / 16.2% / 14.6%** | **29.5% / 27.2% / 23.8%** |
+| **v2 純 C++17 `conv`（マイコン）** | **Flash 556 KB / SRAM 118 KB** | **7.0% / 4.0% / 3.3%** | **17.6% / 15.9% / 12.9%** | **30.5% / 26.2% / 20.9%** |
+| 参考：v1 `crnn` | 629 KB / 160 ms | 8.9% / 7.6% / 5.0% | 30.1% / 26.5% / 20.9% | 35.4% / 35.1% / 32.8% |
+| 参考：v1 `conv` | 623 KB / 160 ms | 11.9% / 8.9% / 6.6% | 36.1% / 31.1% / 24.5% | 47.4% / 44.4% / 39.1% |
+| 参考：Zipformer＋BiGRU（大型比較） | 13.6 MB | 8.6% / 6.6% / 5.3% | 42.7% / 36.1% / 31.8% | 56.6% / 51.7% / 47.7% |
 
-### 0〜100% 固定プリセットの性能（`crnn` 629 KB・未知語句・個別調整なし）
+### 話者照合・スピーカー再生音除外（`ja-ww-guard-int8.onnx`・360.6 KB・検出時のみ 7.1 ms）
 
-語句ごとにしきい値を調整せず、固定の 0〜100% 設定をそのまま未知語句に適用した実測値です。
+| 評価項目（未見の話者・未見の部屋と雑音） | 実測値 |
+|---|---:|
+| 未知話者 1 秒発話・3 回登録の誤り率（静かな室内・337 人） | **3.32%** |
+| 未知話者 1 秒発話・3 回登録の誤り率（雑音＋反響環境・335 人） | **6.53%** |
+| 生身の声 対 スピーカー再生音の正答率（2,400 本） | **97.46%** |
+| 既定しきい値（`0.35`）での生声通過率 / 再生音除外率 | **95.75% / 99.67%** |
 
-| プリセット（`threshold`） | 静かな室内 `cv` | 日常雑音 `10 dB` | 騒がしい室内 `5 dB` |
-|---|---:|---:|---:|
-| **反応重視（`0.30` / 30%）** | 取りこぼし 9.6% / 誤通知 0.22 回/時 | 取りこぼし 25.8% / 誤通知 0.58 回/時 | 取りこぼし 40.1% / 誤通知 0.33 回/時 |
-| **標準（`0.50` / 50%）** | 取りこぼし 11.9% / 誤通知 0.22 回/時 | 取りこぼし 30.1% / 誤通知 0.45 回/時 | 取りこぼし 46.0% / 誤通知 0.16 回/時 |
-| **厳しめ（`0.70` / 70%）** | 取りこぼし 15.6% / 誤通知 0.13 回/時 | 取りこぼし 35.4% / 誤通知 0.29 回/時 | 取りこぼし 50.3% / 誤通知 0.11 回/時 |
-| **超厳格（`0.90` / 90%）** | 取りこぼし 22.5% / 誤通知 0.16 回/時 | 取りこぼし 45.0% / 誤通知 0.04 回/時 | 取りこぼし 58.6% / 誤通知 0.02 回/時 |
-
----
-
-## 5. 動作端末の目安と C++17 組み込み実装
-
-| 端末クラス | 対応状況 | 補足 |
-|---|---|---|
-| PC（Windows / macOS / Linux） | Python / C++ 両対応 | Python＋ONNX Runtime で CPU 負荷 0.13%（1 スレッド）、外部依存ゼロの純 C++17 CLI も同梱 |
-| Raspberry Pi 4 / 5 / Pi Zero 2 W | Python / C++ 両対応 | 辞書なし・629 KB モデルのみで常時待機可能 |
-| 高速 32 ビットマイコン（ESP32-S3 系・STM32H7・Teensy 4 等） | **純 C++17 実装を同梱（[cpp/](cpp/README.md)）** | `conv` モデルを外部ライブラリなしで動作（Flash **525.4 KB**・SRAM **88.5 KB**）。Arduino-ESP32 向けの汎用マイクスケッチ（PDM / 標準 I2S 両対応）を収録。旧来の AVR 系 Arduino（Uno 等）はメモリ不足のため非対応。 |
-
-外部依存ゼロの純 C++17 実装（[cpp/](cpp/README.md)）は PC 上での 90 分連続実音声検証において、Python FP32 版と小数点第 1 位までほぼ完全一致する精度（`cv` ≤0.5回: **12.3%**、`10 dB` ≤0.5回: **35.1%**、`5 dB` ≤0.5回: **47.0%**）を確認しています。
+</details>
 
 ---
 
-## 6. 学習データ・蒸留元・ライセンス
+## 同梱モデルとマイコン対応
 
-本リポジトリは推論用モデルと推論・デモコードのみを収録しています（学習コードは含みません）。
-モデルは以下のオープンデータ・オープンモデルを用いた知識蒸留により学習しました。
+| モデル | ファイル | 容量 | 用途 |
+|---|---|---:|---|
+| **`crnn`**（既定） | `ja-ww-crnn-int8.onnx` | **599.0 KB** | PC・Raspberry Pi・スマートフォン向け（40 ms 応答・CPU 負荷 0.28%） |
+| **`conv`** | `ja-ww-conv-int8.onnx` | **747.8 KB** | 畳み込みのみの構成。マイコン用純 C++17 実装と同等の挙動 |
+| **`guard`**（選択） | `ja-ww-guard-int8.onnx` | **360.6 KB** | 話者照合・スピーカー再生音除外（検出時のみ起動・待機負荷 0%） |
 
-- **蒸留教師**：[mitsu-h/icefall-ja-phoneme-kws-cv25](https://huggingface.co/mitsu-h/icefall-ja-phoneme-kws-cv25) の Zipformer 音響エンコーダ（Apache License 2.0）
-- **音声データ**：Mozilla Common Voice 日本語 27.0（CC0、評価話者・評価語句を除外した 154.1 時間・2,880 話者）
-- **環境音・室内反響**：OpenSLR SLR28 RIRS_NOISES（Apache License 2.0、点音源雑音 843 件は Freesound パブリックドメイン）
+ESP32-S3・STM32H7・Teensy 4 などの高速 32 ビットマイコン向けには、外部ライブラリ不要の **純 C++17 組み込み実装（Flash 556.4 KB・SRAM 117.8 KB）** と Arduino-ESP32 スケッチを同梱しています。
+ビルド手順と配線方法は [cpp/README.md](cpp/README.md) をご覧ください。
 
-詳細な権利表記は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)、本プロジェクトのライセンスは [LICENSE](LICENSE)（Apache License 2.0）をご覧ください。
+---
+
+## ライセンスと学習データ
+
+コード・モデルともに **Apache License 2.0** で公開しています（商用利用可能）。
+
+- 蒸留教師：[mitsu-h/icefall-ja-phoneme-kws-cv25](https://huggingface.co/mitsu-h/icefall-ja-phoneme-kws-cv25)（Apache License 2.0）
+- 学習音声：Mozilla Common Voice 日本語 27.0（CC0、154.1 時間・2,880 話者）
+- 環境音・室内反響：OpenSLR SLR28 RIRS_NOISES（Apache License 2.0 / パブリックドメイン）
+
+詳細は [LICENSE](LICENSE) および [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) をご覧ください。

@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tiny-ja-wakeword マイクデモ</title>
+<title>tiny-ja-wakeword v2 マイクデモ</title>
 <style>
 :root {
   --bg: #05070a; --panel: #0d1219; --line: #2c3642; --ink: #f5f5f7; --muted: #7f8c9a; --soft: #b8c4d0;
-  --sure: #ff8a3d; --maybe: #d9a441; --eye: #ffb066; --score: #8fd0e2; --glass: #aac8e6;
+  --sure: #ff8a3d; --maybe: #d9a441; --eye: #ffb066; --score: #8fd0e2; --glass: #aac8e6; --cmd: #6ee7b7;
   --mono: "Cascadia Mono", "Consolas", "Menlo", monospace;
   color-scheme: dark;
 }
@@ -19,12 +19,15 @@ body { margin: 0; background: var(--bg); color: var(--ink); overflow: hidden;
 
 /* 上の帯 */
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; flex-wrap: wrap; }
-.brand { color: var(--muted); font-size: 13px; }
+.brand { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.badge { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--score); }
 .bar nav { display: flex; gap: 8px; flex-wrap: wrap; }
-button { font: inherit; font-size: 13px; padding: 4px 16px; border-radius: 99px; border: 1px solid var(--line);
+button { font: inherit; font-size: 13px; padding: 4px 14px; border-radius: 99px; border: 1px solid var(--line);
   background: transparent; color: var(--soft); cursor: pointer; }
 button[aria-expanded=true] { border-color: var(--soft); color: var(--ink); }
 button.main { background: var(--ink); color: #0c0e13; border-color: var(--ink); font-weight: 700; }
+button.rec { border-color: var(--sure); color: var(--sure); }
+button.tiny { font-size: 12px; padding: 2px 10px; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--score); outline-offset: 2px; }
 
 /* 舞台 */
@@ -40,8 +43,9 @@ body[data-mode=stopped] #graph { opacity: .5; }
 #status { fill: var(--muted); }
 body[data-mode=maybe] #status { fill: var(--maybe); }
 body[data-mode=awake] #status { fill: var(--eye); }
+body[data-mode=command] #status { fill: var(--cmd); }
 #pct { fill: #55616e; }
-body[data-mode=maybe] #pct, body[data-mode=awake] #pct { fill: var(--ink); }
+body[data-mode=maybe] #pct, body[data-mode=awake] #pct, body[data-mode=command] #pct { fill: var(--ink); }
 
 .bubble circle { fill: none; stroke: var(--glass); stroke-opacity: .45; }
 .bubble text { font-family: var(--mono); font-size: 9.5px; fill: #cfe0f0; text-anchor: middle; }
@@ -56,11 +60,12 @@ body[data-mode=maybe] #pct, body[data-mode=awake] #pct { fill: var(--ink); }
 #heard .hit { fill: var(--eye); }
 
 /* 開く小窓 */
-.panel { position: absolute; top: 0; right: 20px; width: min(26rem, calc(100vw - 40px)); z-index: 2;
+.panel { position: absolute; top: 0; right: 20px; width: min(27rem, calc(100vw - 40px)); z-index: 2;
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 10px;
-  box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+  box-shadow: 0 12px 40px rgba(0,0,0,.6); max-height: calc(100vh - 80px); overflow-y: auto; }
 .panel[hidden] { display: none; }
-.panel h2 { font-size: 13px; margin: 0; color: var(--soft); font-weight: 400; }
+.panel h2 { font-size: 13px; margin: 2px 0 0; color: var(--soft); font-weight: 600; }
+.sep { border-top: 1px solid #1f2833; padding-top: 10px; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row > input[type=text], .row > select { flex: 1; }
 input[type=text], select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line);
@@ -69,21 +74,22 @@ input[type=text], select { font: inherit; padding: 6px 10px; border-radius: 8px;
 .slider { display: grid; grid-template-columns: 3.2rem 1fr 3rem; gap: 10px; align-items: center; }
 .slider input { min-width: 0; width: 100%; accent-color: var(--sure); }
 .slider output { font-family: var(--mono); text-align: right; }
-.logwrap { max-height: 18rem; overflow: auto; }
-table { border-collapse: collapse; width: 100%; font-size: 13px; }
-th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #1f2833; white-space: nowrap; }
+.logwrap { max-height: 20rem; overflow: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+th, td { text-align: left; padding: 4px 7px; border-bottom: 1px solid #1f2833; white-space: nowrap; }
 th { color: var(--muted); font-weight: 400; font-size: 12px; }
 td.num, th.num { text-align: right; font-family: var(--mono); }
-td.sure { color: var(--sure); } td.maybe { color: var(--maybe); }
+td.sure { color: var(--sure); } td.maybe { color: var(--maybe); } td.cmd { color: var(--cmd); }
 #notice { position: absolute; left: 20px; top: 0; color: var(--sure); font-size: 13px; z-index: 1; }
 </style>
 </head>
 <body data-mode="stopped">
 
 <header class="bar">
-  <span class="brand">tiny-ja-wakeword マイクデモ</span>
+  <span class="brand">tiny-ja-wakeword <span class="badge">v2</span></span>
   <nav>
-    <button type="button" data-panel="word" aria-expanded="false">ことば</button>
+    <button type="button" data-panel="word" aria-expanded="false">ことば・声登録</button>
+    <button type="button" data-panel="v2" aria-expanded="false">追加機能</button>
     <button type="button" data-panel="level" aria-expanded="false">きびしさ</button>
     <button type="button" data-panel="log" aria-expanded="false">記録</button>
     <button type="button" data-panel="setup" aria-expanded="false">設定</button>
@@ -95,12 +101,43 @@ td.sure { color: var(--sure); } td.maybe { color: var(--maybe); }
   <div id="notice" role="alert"></div>
 
   <section class="panel" id="panel-word" hidden>
-    <h2>ウェイクワード（ひらがな・カタカナ）</h2>
+    <h2>文字でウェイクワードを設定（かな・英数字・基本漢字）</h2>
     <form id="enrol" class="row">
-      <input type="text" id="phrase" autocomplete="off" aria-label="ウェイクワード" placeholder="例: オーケー、プカ">
+      <input type="text" id="phrase" autocomplete="off" aria-label="ウェイクワード" placeholder="例: OKプカ / おはよう / オーケー、プカ">
       <button type="submit">決める</button>
     </form>
     <div class="muted" id="phraseinfo"></div>
+
+    <div class="sep"></div>
+    <h2>声で 3 回録音して登録（発音の癖＋持ち主の声）</h2>
+    <input type="text" id="spkName" autocomplete="off" placeholder="話者名（例: オーナー ※空欄ならことばのみ登録）">
+    <div class="row">
+      <button type="button" class="rec" id="recSample">1回目を録音（約1.8秒）</button>
+      <button type="button" class="tiny" id="recClear">やり直す</button>
+    </div>
+    <div class="muted" id="recStatus">マイクで 3 回呼びかけると、発音の揺れと声の特徴を同時に登録します。</div>
+  </section>
+
+  <section class="panel" id="panel-v2" hidden>
+    <h2>① 呼びかけ直後のコマンド認識（カンマ区切り）</h2>
+    <form id="cmdForm" class="row">
+      <input type="text" id="commands" autocomplete="off" placeholder="例: 電気つけて, 電気消して, 止めて, タイマー3分">
+      <button type="submit">反映</button>
+    </form>
+    <div class="muted">起動したあと 3.5 秒間だけ、登録した操作語を追加容量ゼロで聞き取ります。</div>
+
+    <div class="sep"></div>
+    <h2>② 続きの発話を話し終わりまで切り出す</h2>
+    <label class="row muted"><input type="checkbox" id="capUtt"> 「プカ、明日の天気は？」の続きを自動で録音切り出し（「記録」で再生可）</label>
+
+    <div class="sep"></div>
+    <h2>④・⑤ 持ち主の声照合とスピーカー再生音の除外</h2>
+    <label class="row muted"><input type="checkbox" id="rejTv"> テレビ・スマホ等のスピーカー再生音を弾く</label>
+    <label class="row muted"><input type="checkbox" id="reqSpk"> 登録した持ち主の声だけに反応する</label>
+    <div class="row">
+      <span class="muted" id="spkList">登録話者: なし</span>
+      <button type="button" class="tiny" id="clearSpk">話者を消去</button>
+    </div>
   </section>
 
   <section class="panel" id="panel-level" hidden>
@@ -116,20 +153,20 @@ td.sure { color: var(--sure); } td.maybe { color: var(--maybe); }
   </section>
 
   <section class="panel" id="panel-log" hidden>
-    <h2>検出の記録</h2>
+    <h2>検出・コマンド・切り出しの記録</h2>
     <div class="logwrap"><table>
-      <thead><tr><th>時刻</th><th>判定</th><th class="num">確率</th><th class="num">長さ</th><th>メモ</th></tr></thead>
+      <thead><tr><th>時刻</th><th>判定</th><th class="num">確率</th><th class="num">長さ</th><th>詳細・再生</th></tr></thead>
       <tbody id="log"></tbody>
     </table></div>
   </section>
 
   <section class="panel" id="panel-setup" hidden>
-    <h2>モデル（8ビット ONNX）</h2>
+    <h2>モデル（8ビット ONNX・40ms応答）</h2>
     <select id="model" aria-label="モデル"></select>
     <label class="row muted"><input type="checkbox" id="agc"> マイクの音量を自動でそろえる</label>
     <h2>マイクの代わりに音声ファイルを流す</h2>
     <input type="file" id="file" accept="audio/*" aria-label="音声ファイル">
-    <div class="muted">音はこのパソコンの中だけで処理し、保存しません。</div>
+    <div class="muted">音はこのパソコンの中だけで処理し、外部へ送信しません。</div>
   </section>
 
   <!-- 目盛り：0% が y403、100% が y97（1% あたり 3.06）。グラフは x60〜650 が直近10秒、水槽の内側は x651.5〜848.5 -->
@@ -167,8 +204,8 @@ td.sure { color: var(--sure); } td.maybe { color: var(--maybe); }
       <line x1="60" y1="97" x2="650" y2="97" stroke="#1f2833"/>
       <line x1="60" y1="403" x2="650" y2="403" stroke="#1f2833"/>
       <rect id="gwater" x="60" y="250" width="590" height="153" fill="#070b10" opacity=".55"/>
-      <text x="60" y="422" font-size="11.5" fill="#7f8c9a">10秒前</text>
-      <text x="616" y="422" font-size="11.5" fill="#7f8c9a" text-anchor="end">いま</text>
+      <text x="60" y="422" font-size="12" fill="#7f8c9a">10秒前</text>
+      <text x="616" y="422" font-size="12" fill="#7f8c9a" text-anchor="end">いま</text>
     </g>
 
     <!-- 水槽（右） -->
@@ -181,7 +218,7 @@ td.sure { color: var(--sure); } td.maybe { color: var(--maybe); }
       <rect id="water" x="651.5" y="250" width="197" height="153" fill="url(#waterFill)"/>
     </g>
 
-    <!-- 確定とかもの線。グラフから水槽を通って右の目盛りまで1本 -->
+    <!-- 確定とかもの線 -->
     <line id="lineSure" x1="60" y1="250" x2="872" y2="250" stroke="#ff8a3d" stroke-width="1.5"/>
     <line id="lineMaybe" x1="60" y1="311" x2="872" y2="311" stroke="#d9a441" stroke-width="1.5" stroke-dasharray="6 5" stroke-opacity=".85"/>
     <g font-size="13">
@@ -219,12 +256,12 @@ td.sure { color: var(--sure); } td.maybe { color: var(--maybe); }
       <path id="surface" fill="none" stroke="#96b9dc" stroke-opacity=".5" stroke-width="1.5" d=""/>
     </g>
 
-    <!-- 聞こえた音素（新しい音が右。泡と違って残る） -->
-    <text x="60" y="446" font-size="11.5" fill="#7f8c9a">聞こえた音素</text>
+    <!-- 聞こえた音素 -->
+    <text x="60" y="446" font-size="12" fill="#7f8c9a">聞こえた音素</text>
     <g clip-path="url(#inTicker)"><text id="heard" class="mono" x="610" y="446" font-size="13.5" text-anchor="end"></text></g>
 
     <!-- このことばの音素 -->
-    <text x="60" y="478" font-size="11.5" fill="#7f8c9a">このことばの音素</text>
+    <text x="60" y="478" font-size="12" fill="#7f8c9a">このことばの音素</text>
     <g id="phones"></g>
 
     <!-- 字幕 -->
@@ -235,18 +272,19 @@ td.sure { color: var(--sure); } td.maybe { color: var(--maybe); }
 <script>
 const $ = id => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-const MAYBE_HOLD = 4, AWAKE_HOLD = 3;
-const BOTTOM = 403, PER = 3.06, DOME = 43.5;          // 水槽の底、1%あたりの高さ、PUKAの頭の高さ
-const GX0 = 60, GX1 = 650, TX0 = 651.5, TX1 = 848.5;  // グラフと水槽の左右
+const MAYBE_HOLD = 4, AWAKE_HOLD = 3.5;
+const BOTTOM = 403, PER = 3.06, DOME = 43.5;
+const GX0 = 60, GX1 = 650, TX0 = 651.5, TX1 = 848.5;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const Y = p => BOTTOM - clamp(p, 0, 100) * PER;
 
 let state = null, history = 250, scores = new Array(history).fill(0), marks = [];
 let ctx = null, media = null, node = null, running = false;
 let pending = [], pendingLength = 0, sending = false;
-let mode = "stopped", until = 0, eventProb = 0;
+let mode = "stopped", until = 0, eventProb = 0, extraBanner = "";
 let latest = 0, shown = 0, level = 0, levelShown = 0, domeY = 398, surfaceY = 250;
 let bubbles = [], queue = [], heard = [], lastSpawn = 0, lastFrame = performance.now();
+let enrollClips = [], recordingClip = false;
 
 async function call(path, body, kind = "application/json") {
   const response = await fetch(path, body === undefined ? {} :
@@ -264,7 +302,6 @@ function svg(name, attrs = {}, text) {
   return el;
 }
 
-/* しきい値に合わせて水かさと線を置く */
 function layout() {
   const sure = Math.round(state.sure * 100), maybe = Math.round(state.maybe * 100);
   const s = Y(sure), m = Y(maybe);
@@ -284,41 +321,71 @@ function show(next) {
   if (wanted !== history) { history = wanted; scores = new Array(history).fill(0); marks = []; }
   $("phrase").value = state.phrase;
   $("caption").textContent = state.phrase;
-  $("phraseinfo").textContent = `${state.phones.length}音素（最大 ${state.longest_seconds} 秒）。` +
-    (state.short ? " 6音素より短いことばは、誤って起きやすくなります。" : "");
+  const vInfo = state.variants_count > 1 ? `・発音揺れ ${state.variants_count} パターン待機` : "";
+  const eInfo = state.voice_enrolled ? "・声見本登録済" : "";
+  $("phraseinfo").textContent = `${state.phones.length}音素（最大 ${state.longest_seconds} 秒${vInfo}${eInfo}）。` +
+    (state.short ? " 短いことばは「声で3回録音」または話者照合の併用がおすすめです。" : "");
   const step = Math.min(24, 540 / Math.max(1, state.phones.length));
   $("phones").replaceChildren(...state.phones.flatMap((p, i) => [
     svg("circle", { cx: 70 + i * step, cy: 500, r: 9.5 }), svg("text", { x: 70 + i * step, y: 503.5 }, p)]));
   const select = $("model");
   select.replaceChildren(...state.models.map(m => Object.assign(document.createElement("option"), { value: m.id, textContent: m.label })));
   select.value = state.model;
+  $("commands").value = (state.commands || []).join(", ");
+  $("capUtt").checked = !!state.capture_utterance;
+  $("rejTv").checked = !!state.reject_playback;
+  $("reqSpk").checked = !!state.require_verified_speaker;
+  $("spkList").textContent = state.speakers && state.speakers.length ? `登録話者: ${state.speakers.join(", ")}` : "登録話者: なし";
   layout(); drawGraph(); banner();
   if (phraseChanged) { scores.fill(0); marks = []; drawGraph(); }
 }
 
-function setMode(next, seconds) { mode = next; until = seconds ? performance.now() + seconds * 1000 : 0; banner(); }
+function setMode(next, seconds, extra = "") {
+  mode = next; extraBanner = extra;
+  until = seconds ? performance.now() + seconds * 1000 : 0;
+  banner();
+}
 
 function banner() {
   document.body.dataset.mode = mode;
   const left = Math.max(0, Math.ceil((until - performance.now()) / 1000));
+  const suffix = extraBanner ? `　${extraBanner}` : "";
   $("status").textContent = {
     stopped: "停止中　「聞きはじめる」を押すと、マイクの音を聞きます",
-    waiting: "待機中",
-    maybe: `かも　続きを聞いています（あと ${left} 秒）`,
-    awake: `起動しました（あと ${left} 秒で待機に戻ります）`,
+    waiting: "待機中" + suffix,
+    maybe: `かも　続きを聞いています（あと ${left} 秒）${suffix}`,
+    awake: `起動しました（あと ${left} 秒）${suffix}`,
+    command: `コマンド認識: ${extraBanner}（あと ${left} 秒）`,
   }[mode];
 }
 
-function log(level, prob, length, memo) {
+function log(level, prob, length, memo, wavUrl = null) {
   const row = document.createElement("tr");
-  [new Date().toLocaleTimeString("ja-JP"), level, prob ?? "", length ?? "", memo ?? ""].forEach((value, i) => {
+  [new Date().toLocaleTimeString("ja-JP"), level, prob ?? "", length ?? ""].forEach((value, i) => {
     const cell = document.createElement("td");
     if (i === 2 || i === 3) cell.className = "num";
-    if (i === 1) cell.className = level === "確定" ? "sure" : level === "かも" ? "maybe" : "";
+    if (i === 1) cell.className = level === "確定" ? "sure" : level === "かも" ? "maybe" : (level === "コマンド" || level === "切り出し") ? "cmd" : "";
     cell.textContent = value; row.append(cell);
   });
+  const detailCell = document.createElement("td");
+  detailCell.textContent = memo ?? "";
+  if (wavUrl) {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "tiny"; btn.style.marginLeft = "6px";
+    btn.textContent = "再生";
+    btn.addEventListener("click", () => new Audio(wavUrl).play());
+    detailCell.append(btn);
+  }
+  row.append(detailCell);
   $("log").prepend(row);
   while ($("log").children.length > 60) $("log").lastChild.remove();
+}
+
+function formatGuardTags(e) {
+  const parts = [];
+  if (e.speaker) parts.push(`${e.speaker} ${e.speaker_sim.toFixed(0)}%`);
+  if (e.live_prob !== null && e.live_prob !== undefined) parts.push(`生声 ${e.live_prob.toFixed(0)}%`);
+  return parts.join("・");
 }
 
 function handle(update) {
@@ -329,16 +396,26 @@ function handle(update) {
   heard = heard.slice(-60);
   if (queue.length > 40) queue = queue.slice(-40);
   for (const e of update.events) {
+    if (e.kind === "command") {
+      log("コマンド", `${e.prob.toFixed(0)}%`, e.length_seconds.toFixed(2) + "秒", `「${e.phrase}」`);
+      setMode("command", 3.0, `「${e.phrase}」`);
+      continue;
+    }
     marks.push({ age: update.scores.length - 1 - e.at, level: e.level, score: e.prob });
+    const guardInfo = formatGuardTags(e);
     if (e.level === "sure") {
-      log("確定", `${e.prob.toFixed(0)}%`, e.length_seconds.toFixed(2) + "秒", mode === "maybe" ? "「かも」のあとに確定" : "");
-      eventProb = e.prob; setMode("awake", AWAKE_HOLD);
-      // このことばになった音素を、泡も下の並びも橙にする
+      const waitNote = update.command_active ? "コマンド待機中" : (update.capturing_utterance ? "続き録音中" : "");
+      const memo = [guardInfo, waitNote].filter(Boolean).join(" / ");
+      log("確定", `${e.prob.toFixed(0)}%`, e.length_seconds.toFixed(2) + "秒", memo);
+      eventProb = e.prob; setMode("awake", AWAKE_HOLD, memo);
       heard.slice(-state.phones.length).forEach(b => { b.hit = true; if (b.g) b.g.classList.add("hit"); });
     } else {
-      log("かも", `${e.prob.toFixed(0)}%`, e.length_seconds.toFixed(2) + "秒", mode === "awake" ? "起動中のため表示は変えず" : "");
-      if (mode !== "awake") { eventProb = e.prob; setMode("maybe", MAYBE_HOLD); }
+      log("かも", `${e.prob.toFixed(0)}%`, e.length_seconds.toFixed(2) + "秒", guardInfo);
+      if (mode !== "awake" && mode !== "command") { eventProb = e.prob; setMode("maybe", MAYBE_HOLD, guardInfo); }
     }
+  }
+  for (const u of (update.utterances || [])) {
+    log("切り出し", "", u.duration_seconds.toFixed(2) + "秒", `「${u.wakeword}」の続き`, u.wav_data_url);
   }
   drawGraph(); drawHeard();
 }
@@ -359,10 +436,9 @@ function drawGraph() {
   }));
 }
 
-/* 毎コマの動き：水面のゆれ、PUKAの浮き沈み、泡 */
 function frame(now) {
   const dt = Math.min(0.05, (now - lastFrame) / 1000), t = now / 1000; lastFrame = now;
-  const s = surfaceY, awake = mode === "awake", stopped = mode === "stopped";
+  const s = surfaceY, awake = (mode === "awake" || mode === "command"), stopped = mode === "stopped";
 
   levelShown += (level - levelShown) * 0.25; level *= 0.92;
   let d = "";
@@ -372,27 +448,25 @@ function frame(now) {
   }
   $("surface").setAttribute("d", d);
 
-  // PUKAの位置。起動中は水面に浮く。それ以外は頭のてっぺんが確率の高さにくる
   shown += ((running ? latest : 0) - shown) * Math.min(1, dt * 10);
   const p = mode === "maybe" ? Math.max(shown, eventProb) : shown;
   const under = Math.min(BOTTOM - 5, Math.max(s + DOME + 4.5, Y(p) + DOME));
   const target = awake ? s + 4 + Math.sin(t * 2) * 1.5 : under;
   domeY += (target - domeY) * Math.min(1, dt * 6);
-  const out = clamp((s - (domeY - DOME)) / 40, 0, 1);                       // 水面から出ている割合
+  const out = clamp((s - (domeY - DOME)) / 40, 0, 1);
   const depth = clamp((domeY - DOME - s) / Math.max(1, BOTTOM - s - DOME), 0, 1);
-  const dim = 0.42 - 0.3 * depth;                                           // 深いほど見えにくい
+  const dim = 0.42 - 0.3 * depth;
   $("puka").setAttribute("transform", `translate(750 ${domeY.toFixed(2)})`);
   $("dome").setAttribute("opacity", stopped ? 0 : (dim + (1 - dim) * out).toFixed(3));
   $("surf").setAttribute("opacity", stopped ? 0 : out.toFixed(3));
   $("surf").setAttribute("transform", `translate(0 ${s})`);
   $("surfglow").setAttribute("transform", `translate(0 ${s})`);
   $("surfglow").setAttribute("opacity", stopped ? 0 : out.toFixed(3));
-  const eyes = awake && out > 0.5 ? (eventProb >= 90 ? "eyesHappy" : "eyesOpen") : mode === "maybe" ? "eyesThin" : "";
+  const eyes = awake && out > 0.5 ? (mode === "command" || eventProb >= 88 ? "eyesHappy" : "eyesOpen") : mode === "maybe" ? "eyesThin" : "";
   for (const id of ["eyesThin", "eyesOpen", "eyesHappy"]) $(id).style.opacity = id === eyes ? (id === "eyesThin" ? 0.7 : 1) : 0;
 
   $("pct").textContent = stopped ? "" : `${Math.round(awake || mode === "maybe" ? eventProb : shown)}%`;
 
-  // 泡：聞こえた音素が底から上がり、水面で消える
   if (queue.length && now - lastSpawn > 70) {
     lastSpawn = now;
     const b = queue.shift();
@@ -454,14 +528,83 @@ async function start() {
     for (let i = 0; i < block.length; i++) peak = Math.max(peak, Math.abs(block[i]));
     level = Math.max(level, Math.min(1, Math.sqrt(peak)));
     pending.push(block); pendingLength += block.length;
-    if (pendingLength >= ctx.sampleRate * 0.1) send();
+    if (pendingLength >= ctx.sampleRate * 0.06) send();
   };
   ctx.createMediaStreamSource(media).connect(node);
   scores.fill(0); marks = []; latest = 0; heard = []; drawGraph(); drawHeard();
   running = true; $("toggle").textContent = "止める"; setMode("waiting");
 }
 
-/* マイクの代わりに音声ファイルを、実際の速さでモデルへ流す */
+/* 3回録音による声・発音の見本登録 */
+function int16ToBase64(pcm16) {
+  const bytes = new Uint8Array(pcm16.buffer);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 8192) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  }
+  return btoa(bin);
+}
+
+async function captureOneSample() {
+  if (recordingClip) return;
+  const wasRunning = running;
+  if (wasRunning) await stop();
+  recordingClip = true;
+  $("recSample").disabled = true;
+  $("recStatus").textContent = `録音中（${enrollClips.length + 1}/3回目）… いま呼びかけてください`;
+  let recMedia = null, recCtx = null;
+  try {
+    recMedia = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false } });
+    recCtx = new AudioContext({ sampleRate: 16000 });
+    await recCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP], { type: "application/javascript" })));
+    const recNode = new AudioWorkletNode(recCtx, "tap");
+    const chunks = [];
+    recNode.port.onmessage = ev => chunks.push(ev.data);
+    recCtx.createMediaStreamSource(recMedia).connect(recNode);
+    await new Promise(r => setTimeout(r, 1850));
+    const total = chunks.reduce((a, b) => a + b.length, 0);
+    const pcm16 = new Int16Array(total);
+    let pos = 0;
+    for (const ch of chunks) {
+      for (let i = 0; i < ch.length; i++) pcm16[pos++] = Math.max(-32768, Math.min(32767, Math.round(ch[i] * 32768)));
+    }
+    enrollClips.push({ b64: int16ToBase64(pcm16), rate: recCtx.sampleRate });
+    if (enrollClips.length < 3) {
+      $("recSample").textContent = `${enrollClips.length + 1}回目を録音（約1.8秒）`;
+      $("recStatus").textContent = `${enrollClips.length}/3 回録音しました。あと ${3 - enrollClips.length} 回録音してください。`;
+    } else {
+      $("recStatus").textContent = "3回分の声から発音パターンと話者特徴を解析しています…";
+      const res = await call("/enroll", {
+        rate: enrollClips[0].rate,
+        clips: enrollClips.map(c => c.b64),
+        phrase: $("phrase").value,
+        speaker_name: $("spkName").value,
+      });
+      show(res.state);
+      const spkMsg = res.enrolled.speaker ? `＋話者「${res.enrolled.speaker.speaker}」` : "";
+      $("recStatus").textContent = `登録完了：「${state.phrase}」(${state.variants_count}パターン)${spkMsg}`;
+      log("—", "", "", `声の見本3回から「${state.phrase}」${spkMsg}を登録しました`);
+      enrollClips = [];
+      $("recSample").textContent = "1回目を録音（約1.8秒）";
+    }
+  } catch (err) {
+    $("recStatus").textContent = err.message || "録音に失敗しました。";
+  } finally {
+    if (recMedia) recMedia.getTracks().forEach(t => t.stop());
+    if (recCtx) await recCtx.close();
+    recordingClip = false;
+    $("recSample").disabled = false;
+    if (wasRunning && enrollClips.length === 0) await start();
+  }
+}
+
+$("recSample").addEventListener("click", captureOneSample);
+$("recClear").addEventListener("click", () => {
+  enrollClips = [];
+  $("recSample").textContent = "1回目を録音（約1.8秒）";
+  $("recStatus").textContent = "録音をリセットしました。1回目から録音できます。";
+});
+
 let fileTimer = null, player = null;
 async function playFile(buffer) {
   if (running) await stop();
@@ -476,7 +619,7 @@ async function playFile(buffer) {
   scores.fill(0); marks = []; latest = 0; heard = []; drawGraph(); drawHeard();
   running = true; $("toggle").textContent = "止める"; setMode("waiting");
   player = new Audio(URL.createObjectURL(new Blob([copy])));
-  player.play().catch(() => {});   // 音を出せない時も、画面の動きは続ける
+  player.play().catch(() => {});
   const began = performance.now();
   let at = 0, busy = false;
   fileTimer = setInterval(async () => {
@@ -495,7 +638,7 @@ async function playFile(buffer) {
       if (at >= samples.length) await stop();
     } catch (error) { notice(error.message); await stop(); }
     finally { busy = false; }
-  }, 100);
+  }, 80);
 }
 $("file").addEventListener("change", async () => {
   const file = $("file").files[0];
@@ -518,7 +661,6 @@ async function stop() {
 $("toggle").addEventListener("click", () => running ? stop() : start().catch(error => { notice(error.message); stop(); }));
 $("agc").addEventListener("change", async () => { if (running) { await stop(); await start(); } });
 
-/* 小窓の開け閉め */
 document.querySelectorAll("button[data-panel]").forEach(button => {
   button.addEventListener("click", () => {
     const open = button.getAttribute("aria-expanded") !== "true";
@@ -538,6 +680,23 @@ async function configure(change) {
 $("enrol").addEventListener("submit", async event => {
   event.preventDefault();
   if (await configure({ phrase: $("phrase").value })) log("—", "", "", `ことばを「${state.phrase}」にしました`);
+});
+$("cmdForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (await configure({ commands: $("commands").value })) {
+    log("—", "", "", state.commands.length ? `直後コマンド ${state.commands.length} 件を設定しました` : "直後コマンドを解除しました");
+  }
+});
+$("capUtt").addEventListener("change", () => configure({ capture_utterance: $("capUtt").checked }));
+$("rejTv").addEventListener("change", async () => {
+  if (!(await configure({ reject_playback: $("rejTv").checked }))) $("rejTv").checked = false;
+});
+$("reqSpk").addEventListener("change", async () => {
+  if (!(await configure({ require_verified_speaker: $("reqSpk").checked }))) $("reqSpk").checked = false;
+});
+$("clearSpk").addEventListener("click", async () => {
+  try { show(await call("/clear_speakers", {})); log("—", "", "", "登録話者を消去しました"); }
+  catch (e) { notice(e.message); }
 });
 $("model").addEventListener("change", async () => {
   if (await configure({ model: $("model").value })) log("—", "", "", `モデルを ${state.model} にしました`);

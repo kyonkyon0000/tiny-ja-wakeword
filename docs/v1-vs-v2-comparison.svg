@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 468" width="880" height="468" role="img" aria-label="tiny-ja-wakeword v1 から v2 への取りこぼし率比較">
+  <defs>
+    <style>
+      .f { font-family: "Yu Gothic UI", "Hiragino Sans", "Meiryo", "Segoe UI", sans-serif; }
+      .head { font-size: 14px; font-weight: 700; fill: #f1f5f9; }
+      .title { font-size: 15px; font-weight: 700; fill: #f8fafc; }
+      .sub { font-size: 12px; fill: #94a3b8; }
+      .lbl { font-size: 13px; fill: #e2e8f0; }
+      .val-n { font-size: 13px; font-weight: 700; fill: #f8fafc; text-anchor: end; }
+      .val-b { font-size: 13px; font-weight: 700; fill: #60a5fa; text-anchor: end; }
+      .val-g { font-size: 13px; font-weight: 700; fill: #4ade80; text-anchor: end; }
+      .pill-b { font-size: 12px; font-weight: 700; fill: #60a5fa; text-anchor: middle; }
+      .pill-g { font-size: 12px; font-weight: 700; fill: #4ade80; text-anchor: middle; }
+    </style>
+  </defs>
+
+  <!-- 背景 -->
+  <rect width="880" height="468" rx="14" fill="#0d1117"/>
+
+  <!-- ヘッダーと凡例 -->
+  <text x="24" y="32" class="f head">取りこぼし率の比較（90 分連続評価・誤通知 0.5 回/時以下・短いほど高精度）</text>
+  <rect x="576" y="21" width="14" height="9" rx="3" fill="#475569"/>
+  <text x="595" y="30" class="f sub">v1</text>
+  <rect x="626" y="21" width="14" height="9" rx="3" fill="#3b82f6"/>
+  <text x="645" y="30" class="f sub">v2（PC・ラズパイ）</text>
+  <rect x="764" y="21" width="14" height="9" rx="3" fill="#22c55e"/>
+  <text x="783" y="30" class="f sub">v2（マイコン）</text>
+
+  <!-- 上カード: ラズパイ・PC用 crnn (y=48..244, height=196) -->
+  <rect x="20" y="48" width="840" height="196" rx="12" fill="#131922" stroke="#263041" stroke-width="1"/>
+  <text x="38" y="76" class="f title">ラズパイ・PC用 crnn（約 600 KB・40 ms 応答）</text>
+  <rect x="702" y="59" width="140" height="24" rx="6" fill="#172554"/>
+  <text x="772" y="75" class="f pill-b">未知語句 2 分割検証</text>
+
+  <!-- 1段目: 静かな室内 (50% = 804px -> 1% = 16.08px) -->
+  <text x="38" y="106" class="f lbl">静かな室内</text>
+  <text x="842" y="106" class="f val-n">7.6% → 5.3%</text>
+  <rect x="38" y="112" width="804" height="8" rx="4" fill="#1e293b"/>
+  <rect x="38" y="112" width="122" height="8" rx="4" fill="#475569"/>
+  <rect x="38" y="123" width="804" height="11" rx="5" fill="#1e293b"/>
+  <rect x="38" y="123" width="85" height="11" rx="5" fill="#3b82f6"/>
+
+  <!-- 2段目: 日常雑音 10 dB -->
+  <text x="38" y="156" class="f lbl">日常雑音 10 dB</text>
+  <text x="842" y="156" class="f val-b">26.5% → 16.6%（-9.9 ポイント）</text>
+  <rect x="38" y="162" width="804" height="8" rx="4" fill="#1e293b"/>
+  <rect x="38" y="162" width="426" height="8" rx="4" fill="#475569"/>
+  <rect x="38" y="173" width="804" height="11" rx="5" fill="#1e293b"/>
+  <rect x="38" y="173" width="267" height="11" rx="5" fill="#3b82f6"/>
+
+  <!-- 3段目: 騒がしい室内 5 dB -->
+  <text x="38" y="206" class="f lbl">騒がしい室内 5 dB</text>
+  <text x="842" y="206" class="f val-b">35.1% → 25.5%（-9.6 ポイント）</text>
+  <rect x="38" y="212" width="804" height="8" rx="4" fill="#1e293b"/>
+  <rect x="38" y="212" width="564" height="8" rx="4" fill="#475569"/>
+  <rect x="38" y="223" width="804" height="11" rx="5" fill="#1e293b"/>
+  <rect x="38" y="223" width="410" height="11" rx="5" fill="#3b82f6"/>
+
+  <!-- 下カード: マイコン用 純 C++17 conv (y=256..452, height=196) -->
+  <rect x="20" y="256" width="840" height="196" rx="12" fill="#131922" stroke="#263041" stroke-width="1"/>
+  <text x="38" y="284" class="f title">マイコン用 純 C++17 conv（Flash 556 KB / SRAM 118 KB）</text>
+  <rect x="668" y="267" width="174" height="24" rx="6" fill="#14532d"/>
+  <text x="755" y="283" class="f pill-g">特徴強調 ＋ 12 特徴 MLP</text>
+
+  <!-- 1段目: 静かな室内 -->
+  <text x="38" y="314" class="f lbl">静かな室内</text>
+  <text x="842" y="314" class="f val-g">12.3% → 4.0%（約 1/3）</text>
+  <rect x="38" y="320" width="804" height="8" rx="4" fill="#1e293b"/>
+  <rect x="38" y="320" width="198" height="8" rx="4" fill="#475569"/>
+  <rect x="38" y="331" width="804" height="11" rx="5" fill="#1e293b"/>
+  <rect x="38" y="331" width="64" height="11" rx="5" fill="#22c55e"/>
+
+  <!-- 2段目: 日常雑音 10 dB -->
+  <text x="38" y="364" class="f lbl">日常雑音 10 dB</text>
+  <text x="842" y="364" class="f val-g">35.1% → 15.9%（半分以下）</text>
+  <rect x="38" y="370" width="804" height="8" rx="4" fill="#1e293b"/>
+  <rect x="38" y="370" width="564" height="8" rx="4" fill="#475569"/>
+  <rect x="38" y="381" width="804" height="11" rx="5" fill="#1e293b"/>
+  <rect x="38" y="381" width="256" height="11" rx="5" fill="#22c55e"/>
+
+  <!-- 3段目: 騒がしい室内 5 dB -->
+  <text x="38" y="414" class="f lbl">騒がしい室内 5 dB</text>
+  <text x="842" y="414" class="f val-g">47.0% → 26.2%（-20.8 ポイント）</text>
+  <rect x="38" y="420" width="804" height="8" rx="4" fill="#1e293b"/>
+  <rect x="38" y="420" width="756" height="8" rx="4" fill="#475569"/>
+  <rect x="38" y="431" width="804" height="11" rx="5" fill="#1e293b"/>
+  <rect x="38" y="431" width="421" height="11" rx="5" fill="#22c55e"/>
+</svg>

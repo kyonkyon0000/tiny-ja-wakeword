@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tiny-ja-wakeword"
-version = "0.1.0"
-description = "Ultra-tiny (~629 KB INT8), noise-robust, open-vocabulary streaming Japanese wake-word detector"
+version = "2.0.0"
+description = "Ultra-tiny (~600 KB INT8), noise-robust, 40ms-streaming open-vocabulary Japanese wake-word, follow-up command, and speaker-verified detector"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
@@ -23,6 +23,9 @@ dependencies = [
     "onnxruntime>=1.18",
     "soxr>=0.3",
 ]
+
+[project.optional-dependencies]
+kanji = ["pyopenjtalk>=0.3"]
 
 [project.scripts]
 tiny-ja-wakeword-demo = "tiny_ja_wakeword.demo.__main__:main"
